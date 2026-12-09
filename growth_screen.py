@@ -12,8 +12,8 @@ from pathlib import Path
 import pandas as pd
 
 from config import open_db
-from data_sync import adjust_prices
-LAG_DAYS = 60      # results assumed public 60d after quarter end (SEBI max: 45d, Q4: 60d)
+from data_sync import adjust_prices, filed_late
+LAG_DAYS = 60      # backtest entry: 60d after quarter end (SEBI max: 45d, Q4: 60d); late filers are dropped (public_by)
 HOLD = 126         # ~6 months of trading days
 TOP = 10
 
@@ -27,6 +27,13 @@ _sq = Path(__file__).resolve().parent / "data" / "screener_q.csv"
 if _sq.exists():
     sq = pd.read_csv(_sq, parse_dates=["quarter_end"]).merge(inst[["isin", "symbol"]], on="symbol").drop(columns="symbol")
     qr = pd.concat([qr, sq[qr.columns]]).drop_duplicates(["isin", "quarter_end"], keep="last")
+try:  # actual NSE filing time per company and quarter (data_sync.py result-dates)
+    FILED = con.execute("""select coalesce(i.isin, r.isin) isin, quarter_end, min(filed) filed from result_dates r
+                           left join instruments i on i.symbol = r.symbol and r.isin not in (select isin from instruments)
+                           group by all""").df()
+except Exception:  # older DB without the table: fall back to the 60-day assumption for everyone
+    FILED = pd.DataFrame(columns=["isin", "quarter_end", "filed"])
+FILED = FILED.assign(quarter_end=pd.to_datetime(FILED.quarter_end), filed=pd.to_datetime(FILED.filed))
 px = con.execute("select isin, trade_date, close, turnover_cr, delivery_pct from daily_market").df()
 px["trade_date"] = pd.to_datetime(px["trade_date"])
 con.close()  # release the file so the daily sync can write
@@ -36,6 +43,15 @@ deliv = px.pivot(index="trade_date", columns="isin", values="delivery_pct").sort
 # NSE prices are unadjusted: fix splits, bonuses and bad prints once, here, for the scan and all backtests
 adj = adjust_prices(close)
 rets = adj.pct_change(fill_method=None)
+# exit prices: a stock that stops trading mid-hold (merger, buyout, delisting) exits at its last traded price instead
+# of silently dropping out of the test, which would leave only the survivors
+adj_exit = adj.ffill()
+
+
+def public_by(f, asof_q, on):
+    """Drop stocks whose `asof_q` results NSE shows were filed after the close on `on`: no trading on numbers nobody had yet.
+    A quarter with no NSE filing on record keeps the 60-day assumption."""
+    return f[~f.index.isin(filed_late(FILED, asof_q, on))]
 
 
 def features(asof_q: pd.Timestamp, on: pd.Timestamp) -> pd.DataFrame:
@@ -76,7 +92,7 @@ def features(asof_q: pd.Timestamp, on: pd.Timestamp) -> pd.DataFrame:
     f["date_idx"] = i
     # base hygiene: real business, profitable, tradable
     f = f[(f.sales >= 25) & (f.pat > 0) & (f.turn_cr >= 1) & f.close.notna()]
-    return f
+    return public_by(f, asof_q, close.index[i])
 
 
 def growth_score(f):
@@ -116,7 +132,7 @@ def emerging(f, trend=True):
 def fwd(f, n=HOLD):
     i = int(f.date_idx.iloc[0])
     j = min(i + n, len(adj) - 1)
-    return (adj.iloc[j][f.index] / adj.iloc[i][f.index] - 1), j - i
+    return (adj_exit.iloc[j][f.index] / adj.iloc[i][f.index] - 1), j - i
 
 
 def backtest():

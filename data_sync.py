@@ -4,10 +4,14 @@
   daily_market       NSE end-of-day "bhavcopy" (OHLC, volume, delivery %, turnover)
   quarterly_results  Screener.in quarterly results (via screener_refresh cache)
   corporate_filings  NSE corporate announcements
+  result_dates       when each company actually filed each quarter's results (NSE), delisted companies included
+  delisted           companies that left NSE's main list since 2022 (mergers, buyouts): backtests only, never shown
 
 No API key needed. Usage:
   python data_sync.py update               # daily: new prices, filings (first run backfills ~1.5 years)
   python data_sync.py backfill 1100        # longer price history for the backtests
+  python data_sync.py result-dates 2022-07-01   # one-time: actual result filing dates since then
+  python data_sync.py delisted             # one-time: prices + results of companies delisted since 2022 (~30 min)
   python data_sync.py import-alphasniper   # one-time: copy history from an AlphaSniper DuckDB (ALPHASNIPER_DIR)
 """
 import io
@@ -30,6 +34,9 @@ create table if not exists quarterly_results (isin varchar, quarter_end date, sa
     opm_pct double, net_profit_cr double, primary key (isin, quarter_end));
 create table if not exists corporate_filings (filing_id varchar primary key, isin varchar, symbol varchar,
     filing_datetime timestamp, category varchar, headline varchar);
+create table if not exists result_dates (isin varchar, quarter_end date, filed timestamp, symbol varchar,
+    company_name varchar, primary key (isin, quarter_end));
+create table if not exists delisted (isin varchar primary key, symbol varchar, company_name varchar);
 """
 FIRST_RUN_DAYS = 550   # ~1.5 years: enough for 200-day averages, 1-year returns and the yearly comparison
 PAUSE = 0.35           # seconds between NSE file downloads — be polite
@@ -159,6 +166,60 @@ def sync_filings(con, s, days=7, log=print):
     log(f"filings: {len(rows)} announcements in the last {days} days")
 
 
+def _nse_json(s, url, what):
+    r = s.get(url, timeout=60)
+    if r.status_code in (403, 429) or r.status_code >= 500:
+        raise RuntimeError(f"NSE returned {r.status_code} for {what}")
+    try:
+        return r.json()
+    except ValueError:  # an HTML block page: fail loudly rather than store a gap
+        raise RuntimeError(f"NSE sent no data for {what}")
+
+
+def sync_result_dates(con, s, since, log=print):
+    """First filing time of each company's quarterly results (standalone or consolidated, whichever came first),
+    filed on or after `since`. Lets the backtests use a quarter only once it was public. Two NSE feeds: the
+    financial-results feed (to 2024) and the integrated-filing feed (2025 on, when SEBI moved results there)."""
+    rows, start, end = [], since, date.today()
+    while start <= end:
+        stop = min(start + timedelta(days=9), end)
+        span, what = f"&from_date={start:%d-%m-%Y}&to_date={stop:%d-%m-%Y}", f"results filed {start:%d %b %Y} – {stop:%d %b %Y}"
+        old = _nse_json(s, "https://www.nseindia.com/api/corporates-financial-results?index=equities&period=Quarterly" + span, what)
+        rows += [dict(isin=x.get("isin"), quarter_end=x.get("toDate"), filed=x.get("filingDate") or x.get("broadCastDate"),
+                      symbol=x.get("symbol"), company_name=x.get("companyName")) for x in old if isinstance(x, dict)]
+        new = _nse_json(s, "https://www.nseindia.com/api/integrated-filing-results?index=equities&period=Quarterly&size=5000" + span, what)
+        items = new.get("data") or [] if isinstance(new, dict) else []
+        if len(items) >= 5000:
+            raise RuntimeError(f"NSE capped {what} at 5000 rows: shorten the window")
+        rows += [dict(isin=None, quarter_end=x.get("qe_Date"), filed=x.get("broadcast_Date"), symbol=x.get("symbol"),
+                      company_name=x.get("cmName")) for x in items if "Financ" in str(x.get("type"))]
+        start = stop + timedelta(days=1)
+        time.sleep(PAUSE)
+    if not rows:
+        return log("result dates: none filed")
+    f = pd.DataFrame(rows)
+    # the integrated feed has no ISIN: take it from the listing, or from the company's earlier filings (delisted)
+    known = pd.concat([con.execute("select symbol, isin from instruments").df(),
+                       con.execute("select symbol, isin from result_dates").df(), f.dropna(subset=["isin"])[["symbol", "isin"]]])
+    f["isin"] = f["isin"].fillna(f.symbol.map(known.drop_duplicates("symbol").set_index("symbol")["isin"]))
+    f["quarter_end"] = pd.to_datetime(f.quarter_end.str.title(), format="%d-%b-%Y", errors="coerce").dt.date
+    f["filed"] = pd.to_datetime(f.filed, format="mixed", dayfirst=True, errors="coerce")
+    f = f.dropna(subset=["isin", "quarter_end", "filed"]).sort_values("filed").drop_duplicates(["isin", "quarter_end"])
+    con.register("f", f)
+    # keep the earliest filing if a quarter was already stored (a later re-filing or correction doesn't move it)
+    con.execute("""insert into result_dates select isin, quarter_end, filed, symbol, company_name from f
+                   on conflict (isin, quarter_end) do update set filed = least(result_dates.filed, excluded.filed)""")
+    con.unregister("f")
+    log(f"result dates: {len(f)} quarterly filings since {since:%d %b %Y}")
+
+
+def filed_late(filed, asof_q, on):
+    """ISINs whose `asof_q` results were filed after the close on `on` (entry is at that day's close).
+    `filed`: DataFrame isin, quarter_end, filed (timestamps)."""
+    close_bell = pd.Timestamp(on).normalize() + pd.Timedelta(hours=15, minutes=30)
+    return set(filed[(filed.quarter_end == pd.Timestamp(asof_q)) & (filed.filed > close_bell)]["isin"])
+
+
 def load_screener(con, log=print):
     """Copy Screener quarterly results + market cap (cached by screener_refresh.py) into the DB."""
     qp, mp = DATA / "screener_q.csv", DATA / "screener_meta.csv"
@@ -197,6 +258,7 @@ def update(log=print):
         last = con.execute("select max(trade_date) from daily_market").fetchone()[0]
         sync_prices(con, s, (last + timedelta(1)) if last else date.today() - timedelta(FIRST_RUN_DAYS), log)
         sync_filings(con, s, 7 if last else 30, log)
+        sync_result_dates(con, s, date.today() - timedelta(10), log)
 
 
 def store_day(con, s, d):
@@ -209,7 +271,10 @@ def store_day(con, s, d):
     con.register("b", b)
     con.execute("""insert or replace into daily_market
                    select i.isin, b.trade_date, b.open, b.high, b.low, b.close, b.volume, b.delivery_qty,
-                          b.delivery_pct, b.turnover_cr from b join instruments i using (symbol)
+                          b.delivery_pct, b.turnover_cr from b join (
+                       select isin, symbol, updated_at from instruments
+                       union all select isin, symbol, null from delisted where symbol not in (select symbol from instruments)
+                   ) i using (symbol)
                    qualify row_number() over (partition by i.symbol order by i.updated_at desc nulls last) = 1""")
     con.unregister("b")
     return True
@@ -268,6 +333,47 @@ def backfill(days, log=print):
     repair(log)
 
 
+def sync_delisted(log=print):
+    """Survivorship fix: companies that filed results since 2022 but are no longer on NSE's main list. Their prices
+    and quarterly results go into the shared tables under their own ISIN, which the backtests read; the app's
+    screens list companies from `instruments`, so they never show there."""
+    import screener_refresh as sr
+    with connect() as con:
+        con.execute("delete from delisted")
+        con.execute("""insert into delisted select isin, any_value(symbol), any_value(company_name) from result_dates
+                       where isin not in (select isin from instruments) and symbol not in (select symbol from instruments)
+                       group by isin""")
+        todo = con.execute("select isin, symbol from delisted order by symbol").fetchall()
+    log(f"delisted: {len(todo)} companies")
+    got = 0
+    for n, (isin, sym) in enumerate(todo, 1):
+        try:
+            _, q = sr.fetch(sym)  # Screener keeps merged/delisted companies' pages ("... (Merged)")
+        except Exception as e:
+            log(f"   {sym}: {e}")
+            q = None
+        if q is not None and len(q):
+            with connect() as con:
+                con.register("q", q.assign(isin=isin))
+                con.execute("""insert or replace into quarterly_results select isin, quarter_end::date, sales_cr,
+                               op_profit_cr, opm_pct, net_profit_cr from q""")
+                con.unregister("q")
+            got += 1
+        if n % 25 == 0:
+            log(f"   screener {n}/{len(todo)}")
+        time.sleep(1.2)
+    log(f"delisted: results for {got} of {len(todo)}; now re-reading NSE's daily price files for their prices")
+    with connect() as con:
+        since = con.execute("select min(trade_date) from daily_market").fetchone()[0]
+    refetch(since, log)
+
+
+def _with_con(fn, *a):
+    s = nse_session()
+    with connect() as con:
+        fn(con, s, *a)
+
+
 def import_alphasniper(log=print):
     src = Path(os.getenv("ALPHASNIPER_DIR", "")) / "local_data" / "alpha_terminal.duckdb"
     if not src.exists():
@@ -287,4 +393,5 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "update"
     {"update": lambda: update(), "backfill": lambda: backfill(sys.argv[2] if len(sys.argv) > 2 else 1100),
      "repair": lambda: repair(), "refetch": lambda: refetch(sys.argv[2] if len(sys.argv) > 2 else "2022-01-01"),
-     "import-alphasniper": import_alphasniper}[cmd]()
+     "import-alphasniper": import_alphasniper, "delisted": lambda: sync_delisted(),
+     "result-dates": lambda: _with_con(sync_result_dates, date.fromisoformat(sys.argv[2] if len(sys.argv) > 2 else "2022-07-01"))}[cmd]()

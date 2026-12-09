@@ -150,3 +150,20 @@ _tt = pd.DataFrame(dict(ps_rank=[.1, .1, .1, .8, .8, .5, .9], core=[5, 5, 2, 3, 
                        debt=[1] * 7, n_signals=[3, 2, 4, 0, 0, 0, 0]))
 assert list(longterm.tier(_tt)) == [1, 2, 3, 4, 5, 6, 7], list(longterm.tier(_tt))  # weak F-score: not "healthy", just cheap
 print("long-term tiers ok")
+
+# backtests use a quarter only once it was public: filed after 3:30 pm counts from the next day
+from data_sync import filed_late  # noqa: E402
+
+_f = pd.DataFrame(dict(isin=["A", "B", "C", "D"], quarter_end=pd.to_datetime(["2025-03-31"] * 3 + ["2024-12-31"]),
+                       filed=pd.to_datetime(["2025-05-29 14:00", "2025-05-29 18:00", "2025-06-05 10:00", "2025-06-05 10:00"])))
+assert filed_late(_f, "2025-03-31", "2025-05-29") == {"B", "C"}  # D is another quarter; A was out before the close
+assert filed_late(_f, "2025-03-31", "2025-05-30") == {"C"}
+print("result dates ok")
+
+# AI model names: litellm needs the provider in front; people type the bare name
+import settings  # noqa: E402
+
+assert settings.full_model("gemini", "gemini-3.5-flash") == "gemini/gemini-3.5-flash"
+assert settings.full_model("gemini", " gemini/gemini-3.5-flash ") == "gemini/gemini-3.5-flash"
+assert settings.full_model("openrouter", "z-ai/glm-5.3-flash") == "openrouter/z-ai/glm-5.3-flash"
+print("model names ok")

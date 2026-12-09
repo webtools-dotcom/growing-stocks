@@ -38,7 +38,7 @@ def walk(isin, i0, q0, rule):
     """-> (return, days held, open?)"""
     p = adj[isin].to_numpy()
     d200, d50 = dma200[isin].to_numpy(), dma50[isin].to_numpy()
-    entry, peak = p[i0], p[i0]
+    entry, peak, lastc = p[i0], p[i0], p[i0]
     last = min(len(p) - 1, i0 + MAX_DAYS)
     # result-check days: each later season's "public" date (quarter end + 60d)
     checks = {}
@@ -51,7 +51,7 @@ def walk(isin, i0, q0, rule):
         c = p[j]
         if np.isnan(c):
             continue
-        peak = max(peak, c)
+        peak, lastc = max(peak, c), c
         hit = False
         for part in rule.split("+"):
             if part == "hold6m":
@@ -70,7 +70,8 @@ def walk(isin, i0, q0, rule):
                 hit |= bool(growth_broken(isin, checks[j]))
         if hit:
             return c / entry - 1, j - i0, False
-    return p[last] / entry - 1, last - i0, last == len(p) - 1 and last - i0 < MAX_DAYS
+    # stopped trading before the end (merger, buyout, delisting): out at the last traded price
+    return lastc / entry - 1, last - i0, last == len(p) - 1 and last - i0 < MAX_DAYS
 
 
 # 6-month horizon (compare these with each other) and 12-month horizon (compare with hold12m)

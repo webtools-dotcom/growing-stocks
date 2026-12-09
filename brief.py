@@ -320,7 +320,7 @@ def alerts(symbols, names, days=14, log=print):
 # ------------------------------------------------------------------ the brief
 def llm(prompt):
     from litellm import completion
-    resp = completion(model=os.getenv("DEFAULT_LLM_MODEL", "gemini/gemini-3.5-flash-lite"),
+    resp = completion(model=os.getenv("DEFAULT_LLM_MODEL", "gemini/gemini-3.5-flash"),
                       messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
                       temperature=0.1, max_tokens=2000, timeout=120, num_retries=2)
     u = getattr(resp, "usage", None)

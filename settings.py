@@ -13,7 +13,7 @@ FILE = Path(__file__).resolve().parent / "data" / "settings.json"
 
 # provider -> (env var litellm reads, default model, where to get a key)
 PROVIDERS = {
-    "gemini": ("GEMINI_API_KEY", "gemini/gemini-3.5-flash-lite", "https://aistudio.google.com/apikey"),
+    "gemini": ("GEMINI_API_KEY", "gemini/gemini-3.5-flash", "https://aistudio.google.com/apikey"),
     "anthropic": ("ANTHROPIC_API_KEY", "anthropic/claude-haiku-5-5", "https://console.anthropic.com/settings/keys"),
     "openai": ("OPENAI_API_KEY", "openai/<model>", "https://platform.openai.com/api-keys"),
     "groq": ("GROQ_API_KEY", "groq/<model>", "https://console.groq.com/keys"),
@@ -25,10 +25,17 @@ PROVIDERS = {
 _ENV = {v: os.getenv(v) for v in [p[0] for p in PROVIDERS.values()] + ["DEFAULT_LLM_MODEL"]}
 
 
+def full_model(provider, model):
+    """litellm needs the provider in front ("gemini/gemini-3.5-flash"); people type just the model name."""
+    model = model.strip()
+    return model if model.startswith(provider + "/") else f"{provider}/{model}"
+
+
 def load():
     s = read_json(FILE, {})
     s.setdefault("provider", "gemini")
     s.setdefault("model", PROVIDERS[s["provider"]][1])
+    s["model"] = full_model(s["provider"], s["model"])
     return s
 
 
@@ -45,7 +52,7 @@ def get_key(provider):
 def save(provider, model, key=None):
     """key=None keeps the stored key; key="" deletes it."""
     FILE.parent.mkdir(exist_ok=True)
-    save_json(FILE, {"provider": provider, "model": model.strip()}, indent=2)
+    save_json(FILE, {"provider": provider, "model": full_model(provider, model)}, indent=2)
     env = PROVIDERS[provider][0]
     if key == "":
         try:

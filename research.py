@@ -100,10 +100,10 @@ for d in dates:
     if asof_q + pd.Timedelta(days=g.LAG_DAYS) > on:
         asof_q -= pd.offsets.QuarterEnd(1)
     f = qfeat(asof_q).join(pfeat(i, asof_q), how="inner")
-    f = f[(f.sales >= 25) & (f.pat > 0) & (f.turn_cr >= 1) & f.close.notna()]
+    f = g.public_by(f[(f.sales >= 25) & (f.pat > 0) & (f.turn_cr >= 1) & f.close.notna()], asof_q, on)
     j = min(i + g.HOLD, len(adj) - 1)
-    f["fwd"] = adj.iloc[j][f.index] / adj.iloc[i][f.index] - 1
-    f["fwd3"] = adj.iloc[min(i + 63, len(adj) - 1)][f.index] / adj.iloc[i][f.index] - 1
+    f["fwd"] = g.adj_exit.iloc[j][f.index] / adj.iloc[i][f.index] - 1  # delisted mid-hold: last traded price
+    f["fwd3"] = g.adj_exit.iloc[min(i + 63, len(adj) - 1)][f.index] / adj.iloc[i][f.index] - 1
     # worst drawdown in the holding window (did it hit a -20% stop?)
     path = adj.iloc[i: j + 1][f.index] / adj.iloc[i][f.index]
     f["maxdd"] = path.min() - 1

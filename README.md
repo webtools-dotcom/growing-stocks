@@ -114,7 +114,8 @@ python data_sync.py backfill 1650
 ## Your daily routine (10 minutes)
 
 1. **After 7 pm India time** (when NSE publishes the day's prices), click **update data**. Or let Windows do it
-   for you every evening by scheduling `daily_update.bat` in Task Scheduler.
+   for you every weekday evening: schedule `daily_update.bat` in Task Scheduler at 7 pm and tick "run task as soon
+   as possible after a scheduled start is missed", so a laptop that was off or asleep catches up when it wakes.
 2. Open **today**: your open positions, anything that hit the exit rule, red-flag news, what changed on the list,
    and results coming up.
 3. Open **board**: the growing companies, best first.
@@ -149,7 +150,6 @@ The top bar shows the date of the data and how many stocks carry each label. The
 - **News and red flags**: worrying company announcements and negative headlines for what you hold and watch, from
   the last 14 days. No AI is used for this.
 - **Changes since the last scan**, **results coming up** this week, and **watchlist names near their trigger**.
-- On Windows you get a desktop notification when a stop is hit, a trigger is crossed or a red flag appears.
 
 ### board: the whole market, narrowed down
 
@@ -418,7 +418,7 @@ and the sandbox all read from it, so what you see can never be different from wh
 
 ## Does it actually work? The proof
 
-The rules were tested like this: go back to the start of each month from **June 2023 to April 2026** (35 months),
+The rules were tested like this: go back to the start of each month from **June 2023 to May 2026** (36 months),
 use only the results and prices public on that date, pick the stocks, and see what happened over the next six
 months. That period had a strong rise (the average stock +15% in six months), the 2024–25 small-cap fall, and
 the recovery. Prices are adjusted for splits and bonuses, and one-day bad prices are removed.
@@ -427,11 +427,11 @@ the recovery. Prices are adjusted for splits and bonuses, and one-day bad prices
 
 | Label | Middle result | How many went up |
 |---|---:|---:|
-| leader | **+12.9%** | 68% |
-| emerging | **+11.3%** | 70% |
-| hot | +4.7% | 64% (the worst 10% lost 10% or more) |
-| wait | +0.5% | 52% |
-| every other profitable, liquid stock | +2.2% | 53% |
+| leader | **+11.4%** | 65% |
+| emerging | **+11.3%** | 69% |
+| hot | +7.3% | 62% (but more than half hit the −20% stop along the way, see below) |
+| wait | +0.7% | 52% |
+| every other profitable, liquid stock | +1.8% | 52% |
 
 *"Middle result" (the median) means half did better and half did worse. It isn't pulled up by one lucky stock.*
 
@@ -439,18 +439,18 @@ the recovery. Prices are adjusted for splits and bonuses, and one-day bad prices
 
 | How the 15 were chosen | Extra return | How many went up | Hit the −20% stop | Months it beat the market |
 |---|---:|---:|---:|---:|
-| **Steadiness score** (used now) | **+14.5%** | **73%** | **20%** | **88%** |
-| Fastest growth numbers (used before) | +9.9% | 65% | 32% | 69% |
-| 15 random growing companies (average of 50 tries) | +10.9% | 65% | 30% | 71% |
+| **Steadiness score** (used now) | **+9.8%** | **68%** | **28%** | **82%** |
+| Fastest growth numbers (used before) | +6.7% | 61% | 38% | 71% |
+| 15 random growing companies (average of 50 tries) | +6.9% | 60% | 37% | 64% |
 
 Two surprises that changed the app:
 
 1. **Picking the biggest growth numbers did no better than picking at random.** Huge jumps are often one-offs, or
    growth from a very small starting point. Sorting by steadiness improved the extra return by about half and cut
-   the number of stopped-out trades from about one in three to one in five. It worked in both the falling and the
+   the number of stopped-out trades from about two in five to about one in four. It worked in both the falling and the
    rising market.
 2. **Leaders that had already risen more than 150% were a trap.** With the same growth and trend, they hit the
-   −20% stop 61% of the time, compared with 29% for leaders up 80–150%. They now get their own **hot** label.
+   −20% stop 56% of the time, compared with 26% for leaders up 80–150%. They now get their own **hot** label.
 
 Ideas that were tested and **thrown out** because they didn't hold up: removing growth jumps above 100%, a strict
 "calm price only" filter, switching rules depending on the overall market, and sorting by recent price momentum
@@ -467,21 +467,21 @@ The app suggests one simple rule for what you hold:
 > **Sell if the price closes 20% below what you paid. At six months, keep it only if it is still a leader or
 > emerging.**
 
-Is that the best rule? Here is the honest test (209 finished trades, every results season since mid-2023; every
+Is that the best rule? Here is the honest test (294 finished trades, every results season since mid-2023; every
 rule sells within six months, so they are compared fairly):
 
 | Exit rule | Average | Middle result | How many went up | Worst trade | Worst 10% |
 |---|---:|---:|---:|---:|---:|
-| Hold six months, no stop | +8.2% | +3.6% | 54% | −50% | −27% |
-| **−20% stop, review at six months** (used now) | +5.6% | −4.6% | 46% | **−34%** | **−22%** |
-| Sell when quarterly growth breaks | +7.1% | +3.6% | 52% | −54% | −26% |
-| Growth break or −20% stop | +4.7% | −3.1% | 45% | −34% | −22% |
+| Hold six months, no stop | +9.8% | +5.2% | 56% | −52% | −26% |
+| **−20% stop, review at six months** (used now) | +7.9% | −0.3% | 50% | **−34%** | **−22%** |
+| Sell when quarterly growth breaks | +9.7% | +6.0% | 55% | −54% | −23% |
+| Growth break or −20% stop | +7.8% | +1.2% | 50% | −34% | −22% |
 
-**What this means:** the stop is like insurance, and insurance costs something. It gives up about 2½ points of
-average return, and in exchange your worst trade is −34% instead of −50%. For a small account that can't afford
+**What this means:** the stop is like insurance, and insurance costs something. It gives up about 2 points of
+average return, and in exchange your worst trade is −34% instead of −52%. For a small account that can't afford
 one big disaster, that's usually worth it. A bigger, well-spread portfolio might prefer to just hold. Selling
-when growth breaks is shown as a **warning** on your positions, not an exit, because it didn't help at the same
-six-month horizon.
+when growth breaks is shown as a **warning** on your positions, not an exit, because it made almost no difference
+at the same six-month horizon.
 
 ---
 
@@ -538,7 +538,8 @@ six-month horizon.
 ### AI brief
 
 Market data never needs a key. If you'd like plain-English explanations, open **settings**, pick a provider
-(**Gemini, Anthropic, OpenAI, Groq or OpenRouter**), paste your own key and press **test**.
+(**Gemini, Anthropic, OpenAI, Groq or OpenRouter**), paste your own key and press **test**. The model can be typed
+with or without the provider in front (`gemini-3.5-flash` or `gemini/gemini-3.5-flash`); the app adds it.
 
 - The brief reads the company's NSE filings, red-flag announcements, recent news and the app's own numbers, then
   explains the charts, why the company is growing, and what could go wrong, with sources.
@@ -596,14 +597,17 @@ No. The AI brief is optional and uses your own key.
 
 So you can judge the evidence fairly:
 
-- **Only today's companies are tested.** Companies that were delisted since 2023 aren't in the tests, which makes
-  every result look a little better than it really was.
+- **Companies that disappeared are mostly included.** 140 companies left NSE's main list since mid-2022 (mergers,
+  buyouts, delistings). The tests include the 124 whose results Screener still has; if one stopped trading during a
+  hold, it counts at its last traded price. Companies that left before mid-2022 are still missing. Adding them
+  changed the results by only about 0.1 point.
 - **Three years is one market cycle.** It includes a rise, a fall and a recovery, but not a long bear market.
 - **Old market values are estimated** from today's, scaled by price. New shares issued in between are ignored.
-- **Result dates are estimated** as 60 days after the quarter ends, not the exact filing date.
+- **Results count from the day NSE shows they were filed** (after 3:30 pm counts as the next day). The tests buy 60
+  days after each quarter ends; the 2–5% of companies that hadn't filed by then are left out of that season.
 - **Small samples.** Some results (like grade A breakouts, 22 cases) rest on few examples. The app says so where it
   matters.
-- Desktop notifications and the shortcut are Windows-only. The app itself runs anywhere Python does.
+- The desktop shortcut is Windows-only. The app itself runs anywhere Python does.
 
 ---
 
@@ -644,9 +648,9 @@ flowchart TD
 | File | What it does |
 |---|---|
 | `app.py` | The Streamlit screens |
-| `rising.py` | Rules, labels, the "how it was ranked" explainer, daily update and scan, scoreboard backtest, exit rule, notifications |
+| `rising.py` | Rules, labels, the "how it was ranked" explainer, daily update and scan, scoreboard backtest, exit rule |
 | `growth_screen.py` | Loads the database; point-in-time growth, trend, volatility and accumulation measures |
-| `data_sync.py` | Builds and updates the database from NSE; split adjustment, ISIN-change merging, price checks against NSE, history backfill |
+| `data_sync.py` | Builds and updates the database from NSE; split adjustment, ISIN-change merging, price checks against NSE, history backfill, actual result filing dates, delisted companies for the tests |
 | `screener_refresh.py` | Latest quarters, capex and industry for checked companies (saves every 25 companies, so it can resume) |
 | `fundamentals.py` | Full financials per stock and the 10-point growth check |
 | `insights.py` | Safety radar, capacity chart, order book, margin range, P/E history, insider trades, rule-based verdicts |
@@ -677,6 +681,16 @@ python rising.py backtest
 
 ```bash
 python exit_backtest.py
+```
+
+The first time, load the actual result filing dates and the delisted companies (about 30 minutes, once):
+
+```bash
+python data_sync.py result-dates 2022-07-01
+```
+
+```bash
+python data_sync.py delisted
 ```
 
 ```bash
