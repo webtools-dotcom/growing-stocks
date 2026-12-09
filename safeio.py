@@ -34,6 +34,14 @@ def save_csv(df, path, **kw):
     save_text(path, df.to_csv(**kw))
 
 
+def save_pickle(df, path):
+    """Use as df.pipe(save_pickle, path)."""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    df.to_pickle(tmp)
+    _swap(tmp, path)
+
+
 def read_json(path, default=None):
     """-> parsed file, or `default` if it is missing, empty or damaged (it gets rebuilt on the next update)."""
     try:
@@ -50,4 +58,8 @@ if __name__ == "__main__":
     assert read_json(p) is None
     save_json(p, {"a": 1})
     assert read_json(p) == {"a": 1} and not p.with_name("x.json.tmp").exists()
+    import pandas as pd
+    k = p.with_name("x.pkl")
+    pd.DataFrame({"a": [1]}).pipe(save_pickle, k)
+    assert pd.read_pickle(k).a.tolist() == [1] and not k.with_name("x.pkl.tmp").exists()
     print("safeio ok")

@@ -19,7 +19,7 @@ import pandas as pd
 
 import settings
 from config import DATA, nse_session, open_db
-from safeio import read_json, save_csv, save_json, save_text
+from safeio import read_json, save_csv, save_json, save_pickle, save_text
 
 BOARD, HISTORY = DATA / "rising_latest.csv", DATA / "rising_history.csv"
 
@@ -159,7 +159,10 @@ def season_data(refresh=False):
     """Every past results season's features + each stock's next-6-month return, computed once and cached.
     The rules sandbox re-classifies this in milliseconds, so any threshold can be backtested instantly."""
     if SEASONS_FILE.exists() and not refresh:
-        return pd.read_pickle(SEASONS_FILE)
+        try:
+            return pd.read_pickle(SEASONS_FILE)
+        except Exception:  # damaged by an older, unsafe write: rebuild below
+            pass
     import growth_screen as g
     parts = []
     for q in pd.date_range("2023-06-30", "2026-06-30", freq="QE"):  # prices backfilled to 2022 (data_sync backfill)
@@ -168,7 +171,7 @@ def season_data(refresh=False):
         r, held = g.fwd(f)
         parts.append(f[SEASON_COLS].assign(fwd=r, held=held, on=on.date()))
     d = pd.concat(parts)
-    d.to_pickle(SEASONS_FILE)
+    d.pipe(save_pickle, SEASONS_FILE)
     return d
 
 
