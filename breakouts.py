@@ -1,4 +1,4 @@
-"""Chart breakouts, merged from the breakout lab (D:/PROJECT-TESTINGS/breakout-lab): detectors, live scan, grades,
+"""Chart breakouts, merged from the breakout lab: detectors, live scan, grades,
 trade plans and the 20-year evidence they're judged by.
 
     python breakouts.py          # scan every liquid stock -> data/breakouts.csv (also runs in the daily update)
@@ -8,10 +8,13 @@ Detectors, all on closing prices (split/bonus-adjusted with data_sync.adjust_pri
   base       a ceiling tested 3+ times over 3+ years (the highest close of the base), with a real dip in between
   trendline  a falling weekly line through lower highs   ·   swing: the same on the daily chart, 2-12 weeks old
 
-Grades come from the lab's 20-year backtest (breakout_evidence.json, 112,311 breakouts on 2,639 stocks, 2006-2026):
-  A  box breakout by a company Rising rates leader/emerging: the only group that beat the typical stock
-     (86% made money, 9% hit the stop, +6.9% vs market — 22 cases since 2023, a small sample)
+Grades come from the lab's 20-year backtest (breakout_evidence.json, 109,730 finished breakouts, 2006-2026, without
+the ones a fake price jump touched):
+  A  box breakout by a company Rising rates leader/emerging: the best group, about level with the typical
+     stock (70% made money, 14% hit the stop, +0.6% vs market; 64 cases since 2023, a small sample)
   B  any box breakout (57% made money, 17% stopped) or a long base tested 4+ times
+     A box in a stock already up 20%+ over 12 months did better than one that wasn't, before 2018 and after
+     (60% made money, 14% stopped vs 55%, 18%): shown as `trend` and listed first, not a grade of its own
   C  everything else: trendline and swing-line breakouts lost to the typical stock in every split tested
 Rising's NSE prices start in 2022; run long_history.py once to add Upstox candles back to 2006, so long bases can
 span up to 16 years (stitched in daily(); without it, bases are at most ~4.5 years)."""
@@ -28,6 +31,7 @@ from safeio import save_csv
 HERE = Path(__file__).resolve().parent
 EVIDENCE = HERE / "breakout_evidence.json"
 OUT = DATA / "breakouts.csv"
+TREND = .2  # a box breakout does better in a stock already up this much over 12 months
 MIN_TURNOVER = 1e7  # Rs 1 crore traded a day
 KIND = {"base": "base", "line": "trendline", "swing": "swing", "box": "box"}
 SETUP = {"box_break": "box · broke out", "box_near": "box · near the top", "base_near": "long base · near",
@@ -255,6 +259,7 @@ def scan_one(args):
     if len(dd) < 140 or (dd.close * dd.volume).iloc[-60:].median() < MIN_TURNOVER:
         return []
     last = float(dd.close.iloc[-1])
+    trend = float(dd.close.iloc[-22] / dd.close.iloc[-251] - 1) if len(dd) > 250 else np.nan  # 12 months, skipping the last one
     m, w = resample(dd, "ME"), resample(dd, "W-FRI")
     rows = []
 
@@ -265,7 +270,7 @@ def scan_one(args):
         risk = 1 - stop / base if stop and base else np.nan
         rows.append(dict(symbol=sym, setup=setup, pattern=KIND[kind], close=last, level=s["level"], gap=s.get("gap"),
                          trigger=trigger, stop=stop, risk=risk, target1=base * (1 + t1), target2=base * (1 + t2),
-                         reward_risk=t1 / risk if risk and risk > 0 else np.nan, touches=s.get("touches"), years=s.get("years"),
+                         reward_risk=t1 / risk if risk and risk > 0 else np.nan, trend=trend, touches=s.get("touches"), years=s.get("years"),
                          bars=s.get("bars"), vol_ratio=s.get("vol_ratio"), anchor=s.get("anchor"), date=dd.index[-1].date()))
 
     x = box_state(w)
@@ -308,8 +313,17 @@ def daily(symbols=None):
         f = adjust_prices(g.close) / g.close  # the same factor scales open/high/low, and volume the other way
         g = g.assign(open=g.open * f, high=g.high * f, low=g.low * f, close=g.close * f,
                      volume=g.volume / f).dropna(subset=["close"])
-        out[sym] = stitch(old[sym], g) if sym in old else g
+        out[sym] = clean_joined(stitch(old[sym], g)) if sym in old else g
     return out
+
+
+def clean_joined(g):
+    """Run the split / bad-print fix once more over the joined history. The older Upstox candles are adjusted for splits
+    but not for demergers, and carry some wrong prices (ADANIENT's June 2015 demerger read as an 87% crash)."""
+    from data_sync import adjust_prices
+    f = adjust_prices(g.close) / g.close
+    return g.assign(**{k: g[k] * f for k in ("open", "high", "low", "close")},
+                    volume=g.volume / f).dropna(subset=["close"]).reset_index(drop=True)
 
 
 def stitch(old, new, n=20):
@@ -332,16 +346,17 @@ def scan(log=print):
     tg = evidence()["patterns"]
     data = daily()
     rows = []
-    with ProcessPoolExecutor() as ex:
+    with ProcessPoolExecutor(4) as ex:  # one per core ran out of memory on a 16 GB PC with the app open
         for r in ex.map(scan_one, [(s, g, tg) for s, g in data.items()], chunksize=16):
             rows += r
     sc = pd.DataFrame(rows, columns=["symbol", "setup", "pattern", "close", "level", "gap", "trigger", "stop", "risk", "target1",
-                                     "target2", "reward_risk", "touches", "years", "bars", "vol_ratio", "anchor", "date"])
+                                     "target2", "reward_risk", "trend", "touches", "years", "bars", "vol_ratio", "anchor", "date"])
     board = DATA / "rising_latest.csv"
     lab = pd.read_csv(board)[["symbol", "status"]] if board.exists() else pd.DataFrame(columns=["symbol", "status"])
     sc = sc.merge(lab[lab.status != "BROKE"].rename(columns={"status": "growth_label"}), on="symbol", how="left")
     sc["grade"] = [grade(a, b, c, d) for a, b, c, d in zip(sc.setup, sc.pattern, sc.touches, sc.growth_label)]
-    sc = sc.sort_values(["grade", "pattern", "gap"])
+    sc = sc.assign(strong=(sc.pattern == "box") & (sc.trend > TREND)).sort_values(
+        ["grade", "strong", "pattern", "gap"], ascending=[True, False, True, True]).drop(columns="strong")
     sc.pipe(save_csv, OUT, index=False)
     log(f"   breakouts: {len(sc)} live setups · grade A {int((sc.grade == 'A').sum())} · B {int((sc.grade == 'B').sum())}")
     return sc

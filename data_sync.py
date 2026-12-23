@@ -4,6 +4,7 @@
   daily_market       NSE end-of-day "bhavcopy" (OHLC, volume, delivery %, turnover)
   quarterly_results  Screener.in quarterly results (via screener_refresh cache)
   corporate_filings  NSE corporate announcements
+  older_results      quarters before Screener's 13 (Jun 2021 - Jun 2023), from NSE's XBRL filings; only the backtests read it
   result_dates       when each company actually filed each quarter's results (NSE), delisted companies included
   delisted           companies that left NSE's main list since 2022 (mergers, buyouts): backtests only, never shown
 
@@ -16,6 +17,7 @@ No API key needed. Usage:
 """
 import io
 import os
+import re
 import sys
 import time
 from datetime import date, timedelta
@@ -34,6 +36,8 @@ create table if not exists quarterly_results (isin varchar, quarter_end date, sa
     opm_pct double, net_profit_cr double, primary key (isin, quarter_end));
 create table if not exists corporate_filings (filing_id varchar primary key, isin varchar, symbol varchar,
     filing_datetime timestamp, category varchar, headline varchar);
+create table if not exists older_results (isin varchar, quarter_end date, sales_cr double, op_profit_cr double, opm_pct double,
+  net_profit_cr double, primary key (isin, quarter_end));
 create table if not exists result_dates (isin varchar, quarter_end date, filed timestamp, symbol varchar,
     company_name varchar, primary key (isin, quarter_end));
 create table if not exists delisted (isin varchar primary key, symbol varchar, company_name varchar);
@@ -261,6 +265,64 @@ def update(log=print):
         sync_result_dates(con, s, date.today() - timedelta(10), log)
 
 
+OLDER = (date(2021, 6, 30), date(2023, 6, 30))  # the last one overlaps Screener: used to check the two sources agree
+
+
+def parse_xbrl(x):
+    """One NSE results filing (Ind-AS XBRL text) -> (sales, operating profit, margin %, net profit) in Rs crore for the quarter
+    itself (context OneD), the way Screener defines them; None when it has no sales line (banks use another format)."""
+    def v(tag):
+        m = re.search(rf'<[\w-]+:{tag}\s[^>]*contextRef="OneD"[^>]*>\s*(-?[\d.]+)', x)
+        return float(m[1]) / 1e7 if m else None
+    sales, pat = v("RevenueFromOperations"), v("ProfitLossForPeriod")
+    pbt = v("ProfitBeforeExceptionalItemsAndTax")
+    pbt = v("ProfitBeforeTax") if pbt is None else pbt
+    if not sales or sales <= 0 or pat is None or pbt is None:
+        return None
+    op = pbt + (v("FinanceCosts") or 0) + (v("DepreciationDepletionAndAmortisationExpense") or 0) - (v("OtherIncome") or 0)
+    return sales, op, op / sales * 100, pat
+
+
+def older_results(log=print):
+    """One-time, ~45 minutes, resumable: quarters Screener no longer shows, so the growth rules can be tested from mid-2023.
+    (Growth compares with a year earlier, so without these the labels only exist from December 2024.)"""
+    from concurrent.futures import ThreadPoolExecutor
+    s, rows = nse_session(), []
+    for a in pd.date_range("2021-07-01", "2023-10-01", freq="MS"):
+        rows += _nse_json(s, "https://www.nseindia.com/api/corporates-financial-results?index=equities&period=Quarterly"
+                             f"&from_date={a:%d-%m-%Y}&to_date={a + pd.offsets.MonthEnd(0):%d-%m-%Y}", f"filings {a:%b %Y}") or []
+        time.sleep(PAUSE)
+    f = pd.DataFrame(rows)
+    f["q"], f["filed"] = pd.to_datetime(f.toDate, errors="coerce"), pd.to_datetime(f.filingDate, errors="coerce")
+    f = f[f.xbrl.astype(str).str.endswith(".xml") & f.q.between(*map(pd.Timestamp, OLDER)) & (f.cumulative != "Cumulative")]
+    with connect() as con:
+        liquid = con.execute("""select isin, symbol from (select isin, symbol from instruments union all select isin, symbol from delisted
+                                where isin not in (select isin from instruments)) join daily_market using (isin)
+                                group by all having median(turnover_cr) >= 0.7""").df()
+        done = set(con.execute("select isin || quarter_end::varchar from older_results").df().iloc[:, 0])
+    f = f.drop(columns="isin").merge(liquid.drop_duplicates("symbol"), on="symbol")  # today's ISIN, not the one on the old filing
+    # the group's figures when it files them (Screener does the same); the first filing, as investors saw it
+    f = f.assign(alone=f.consolidated != "Consolidated").sort_values(["alone", "filed"]).drop_duplicates(["isin", "q"])
+    f = f[~(f["isin"] + f.q.dt.strftime("%Y-%m-%d")).isin(done)]
+    log(f"older results: {len(f):,} filings to read")
+
+    def read(r):
+        for wait in (3, 6, 9):
+            try:
+                x = s.get(r.xbrl, timeout=25)
+                time.sleep(PAUSE)
+                return (r.isin, r.q.date(), *(parse_xbrl(x.text) if x.ok and parse_xbrl(x.text) else (None,) * 4))
+            except requests.RequestException:
+                time.sleep(wait)
+    todo = list(f[["isin", "q", "xbrl"]].itertuples(index=False))
+    with ThreadPoolExecutor(4) as ex:
+        for k in range(0, len(todo), 400):
+            got = [x for x in ex.map(read, todo[k:k + 400]) if x]
+            with connect() as con:  # short writes, so the app can keep reading
+                con.executemany("insert or replace into older_results values (?, ?, ?, ?, ?, ?)", got)
+            log(f"older results: {min(k + 400, len(todo)):,}/{len(todo):,}")
+
+
 def store_day(con, s, d):
     """Replace one trading day with NSE's file. The file is authoritative: rows it doesn't list are removed, so
     leftovers from an older import or a wrong-date file can't survive. -> True if NSE had the day."""
@@ -394,4 +456,5 @@ if __name__ == "__main__":
     {"update": lambda: update(), "backfill": lambda: backfill(sys.argv[2] if len(sys.argv) > 2 else 1100),
      "repair": lambda: repair(), "refetch": lambda: refetch(sys.argv[2] if len(sys.argv) > 2 else "2022-01-01"),
      "import-alphasniper": import_alphasniper, "delisted": lambda: sync_delisted(),
+     "older-results": older_results,
      "result-dates": lambda: _with_con(sync_result_dates, date.fromisoformat(sys.argv[2] if len(sys.argv) > 2 else "2022-07-01"))}[cmd]()

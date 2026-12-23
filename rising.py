@@ -34,8 +34,8 @@ RULES = dict(
     near_high=.85,    # trend: price at least 85% of its 52-week high (within 15%)
     wait_floor=.60,   # WAIT only if price is still at least 60% of its high
     run_up=.80,       # 1-year rise that splits LEADER (already ran) from EMERGING (not yet)
-    too_hot=1.50,     # research.py, Jun 2023 - Apr 2026: with the same growth + trend, stocks up >150% hit the -20% stop
-                      # 61% of the time vs 29% for those up 80-150%, and did worse in every period -> HOT, not LEADER
+    too_hot=1.50,     # research.py, Jun 2023 - Jun 2026: with the same growth + trend, stocks up >150% returned about the same but
+                      # hit the -20% stop 48% of the time vs 32% for those up 80-150% -> HOT, not LEADER
 )
 
 
@@ -114,10 +114,10 @@ def explain(row, sales_base=None, profit_base=None):
     return dict(label=label, gates=gates, next=nxt)
 
 
-# Exit rule, exit_backtest.py on NSE-verified prices (209 trades, every season since mid-2023, all rules capped at
-# 6 months so they compare like for like): a 20% stop costs ~2.5 pts of mean return (+5.6% vs +8.2% for a plain
-# 6-month hold) but cuts the worst trade from -50% to -34%: insurance for a small account. Selling when growth
-# breaks adds nothing at the same horizon (+7.1%, worst -54%), so it is a WARN on positions, not an exit.
+# Exit rule, exit_backtest.py (578 trades, every season since mid-2023, all rules capped at 6 months so they compare like
+# for like): a 20% stop costs ~1 pt of mean return (+11.6% vs +12.6% for a plain 6-month hold) but cuts the worst trade
+# from -56% to -35%: insurance for a small account. Selling when growth breaks adds nothing at the same horizon (+11.5%,
+# worst -56%), so it is a WARN on positions, not an exit.
 STOP_PCT = .20
 REVIEW_DAYS = 182  # calendar days, ~126 trading days
 
@@ -236,10 +236,10 @@ def scan():
     f["trigger"] = pd.concat([f.dma200, .85 * f.high52], axis=1).max(axis=1).where(f.status == "WAIT")
 
     b = f[f.status.notna()].copy()
-    # steadiness score (0-100) orders stocks within a label. research.py, top 15 growers a month: ranking by the biggest
-    # sales/profit jumps did no better than random (+9.9% vs +10.9% over the typical stock, ~1/3 hit a -20% stop);
-    # steadiness did +14.5% with 20% stopped out, and held in both the 2024-25 fall and the recovery. Each part is a
-    # rank 0..25 among board stocks; kept separately so the app can show the breakdown.
+    # steadiness score (0-100) orders stocks within a label. research.py, top 15 growers a month: steadiness did +9.5%
+    # over the typical stock with 24% stopped out, random growers +4.8% / 36%, the biggest sales/profit jumps +6.8% / 39%;
+    # it held in all three periods. Adding momentum or dropping a part was tested (Dec 2026) and gained no more than luck.
+    # Each part is a rank 0..25 among board stocks; kept separately so the app can show the breakdown.
     rk = lambda s: 25 * s.rank(pct=True)
     b["s_size"], b["s_calm"] = rk(b.market_cap_cr), rk(-b.vol60)
     b["s_accum"], b["s_margin"] = rk(b.deliv_chg).fillna(12.5), rk(b.opm_chg)
@@ -454,6 +454,12 @@ def _update():
         print(f"   corporate actions skipped: {e}")
     opened = portfolio.open_positions()
     held = list(opened.symbol)
+    try:  # the first scan of a month fixes that month's pick
+        import monthly
+        k = monthly.lock(out, set(held))
+        print(f"   this month: {k.symbol if isinstance(k.symbol, str) else 'no stock passes, index fund only'}")
+    except Exception as e:
+        print(f"   this month's pick skipped: {e}")
     watch = (DATA / "watchlist.txt").read_text().split() if (DATA / "watchlist.txt").exists() else []
     if held or watch:  # bad-news check: red-flag filings + negative headlines, no AI tokens
         from brief import alerts

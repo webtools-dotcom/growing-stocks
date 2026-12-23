@@ -59,7 +59,7 @@ GROUPS = {
 
 # ---- round 2 (long-term lab, study2.py): cheap first, then a healthy, improving business. Chosen on buy years
 # 2017-2020, confirmed on hidden 2021 / 2022: vs stocks bought the same day, "cheap + healthy + improving" doubled
-# 8 points more often and lost money 6 points less often (5/5 years); trap warnings each raised the chance of losing.
+# 11 points more often and lost money 7 points less often (5/5 years); trap warnings each raised the chance of losing.
 SIGNALS = {  # signs of real potential: an improving business and a price that agrees
     "growth speeding up": lambda d: d.sales_accel > 0,
     "profit up 15%+ last year": lambda d: d.profit_yoy >= .15,
@@ -71,7 +71,7 @@ WARNINGS = {  # value traps: shown next to the stock, not hidden (some were big 
     "weak F-score": lambda d: d.fscore <= 3,
     "can barely pay interest": lambda d: (d.int_cover < 2) & (d.debt > 0),
     "falling knife": lambda d: (d.past_1y <= -.4) & (d.profit_fell == 1),
-    "price crashed 50%+ in a year": lambda d: d.past_1y <= -.5,  # lab: lost money 10 pts more often, even with profits fine
+    "price crashed 50%+ in a year": lambda d: d.past_1y <= -.5,  # lab: lost money 12 pts more often, even with profits fine
     "already up 150%+ in a year": lambda d: d.past_1y >= 1.5,    # lab: lost money 8 pts more often, worse in 3/3 years
     "many new shares": lambda d: d.shares_g3 > .25,
     "tiny or penny": lambda d: (d.mcap < 200) | (d.price < 10),

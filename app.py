@@ -13,6 +13,7 @@ import streamlit as st
 
 import breakouts  # chart breakouts graded by the 20-year breakout-lab evidence
 import longterm  # 4-5 year lens from the long-term lab
+import monthly  # one stock a month
 import brief  # filings-grounded LLM brief
 import tips  # reads a pasted stock tip
 import fundamentals  # full financials + growth checklist
@@ -958,8 +959,129 @@ if in_pf:
     portfolio_page()
     st.stop()
 
-t_today, t_board, t_bo, t_lt, t_stock, t_cmp, t_sec, t_fil, t_watch, t_hist = st.tabs(
-    ["today", "board", "breakouts", "long-term", "stock", "compare", "themes", "filings", "watchlist", "scoreboard"])
+t_month, t_today, t_board, t_bo, t_lt, t_stock, t_cmp, t_sec, t_fil, t_watch, t_hist = st.tabs(
+    ["this month", "today", "board", "breakouts", "long-term", "stock", "compare", "themes", "filings", "watchlist", "scoreboard"])
+
+@st.cache_data(ttl=300)
+def longterm_scores():
+    return longterm.load()
+
+
+@st.cache_data(ttl=3600)
+def longterm_check(sym):
+    r = longterm.check(sym, longterm_scores())
+    return None if r is None else r.to_dict()
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def month_index(days):
+    try:
+        return monthly.nifty500(days)
+    except Exception:  # offline: the record shows without the index
+        return {}
+
+
+RISK_TXT = {  # longterm.WARNINGS and its live-only flags, in plain words
+    "weak F-score": "the business got weaker on most health checks over its last full year",
+    "can barely pay interest": "profit barely covers its loan interest",
+    "falling knife": "profit fell and the price is down 40%+ in a year",
+    "price crashed 50%+ in a year": "the price has crashed 50%+ in a year",
+    "already up 150%+ in a year": "already up 150%+ in a year",
+    "many new shares": "it issued many new shares, so each share owns less of the company",
+    "tiny or penny": "a very small company: few buyers when you want to sell",
+    "loss-making": "it made a loss in its latest full year"}
+
+
+def month_tab():
+    """One screen, once a month: the rule's stock, the index share, and what to do with what you own."""
+    p = monthly.plan()
+    held = set(pos.symbol)
+    pk = monthly.lock(b, held)
+    r = bs.loc[pk.symbol] if isinstance(pk.symbol, str) and pk.symbol in bs.index else None
+    stock_rs, m_name = monthly.budget(p), f"{pd.Timestamp(pk.date):%B %Y}"
+    show(f'<div class="note">one visit a month is enough. the stock below is what the tested rule picked, not advice: you decide, '
+         f'and you place the order yourself. chosen on {pd.Timestamp(pk.date):%d %b} and fixed for the month.</div>')
+    c1, c2 = st.columns([3, 2], gap="large")
+    with c1:
+        if isinstance(pk.symbol, str):
+            qty = int(stock_rs // pk.price)
+            nm = r.company_name if r is not None and pd.notna(r.get("company_name")) else ""
+            sec(f"{m_name}: the stock", f"steadiest leader or emerging stock you don't own, at ₹{stock_rs:,.0f} or less a share")
+            show(f'<div class="bar"><div class="brand">{esc(pk.symbol)} <span class="dim" style="letter-spacing:0;font-weight:400">'
+                 f'{esc(nm)}</span></div><div class="meta">{status(pk.status)} · steadiness {pk.score:.0f} of 100</div></div>')
+            show('<div class="kv">' + "".join(f"<div><span>{k}</span>{v_}</div>" for k, v_ in [
+                ("price when picked", f"₹{num(pk.price, 2)}"), ("shares", f"{qty}"), ("cost", f"₹{qty * pk.price:,.0f}"),
+                ("sell if it closes below", f"₹{num(pk.price * (1 - rising.STOP_PCT), 2)}"),
+                ("review on", f"{pd.Timestamp(pk.date) + pd.Timedelta(days=rising.REVIEW_DAYS):%d %b %Y}")]) + "</div>")
+            if pk.symbol in held:
+                show('<div class="note"><span class="up">✓ in your portfolio.</span> nothing more to buy this month.</div>')
+            if r is None or r.status not in ("LEADER", "EMERGING"):
+                now_ = esc(str(r.status).lower()) if r is not None else "off the board"
+                show(f'<div class="flag">changed since it was picked: now {now_}. if you haven\'t bought it, use the index fund this month.</div>')
+            else:
+                why = [f"sales {pct(r.sales_yoy)} and profit {pct(r.pat_yoy)} against the same quarter last year",
+                       f"price {abs(r.off_high - 1):.0%} below its one-year high, and above its 200-day average",
+                       f"daily swings are calmer than {r.s_calm / 25:.0%} of the board; bigger than {r.s_size / 25:.0%} of it"]
+                lt_ = longterm_check(pk.symbol) or {}
+                risk = [RISK_TXT.get(w, w) for w in str(lt_.get("warnings") or "").split("; ") if w and w != "nan"] + [x for x in [
+                                    "sales jump around a lot from quarter to quarter" if r.get("lumpy") in (True, "True") else "",
+                                    f"already up {r.ret1y:.0%} in a year" if r.ret1y > .8 else "",
+                                    f"expensive: {r.pe:.0f} times its yearly profit" if pd.notna(r.get("pe")) and r.pe > 60 else ""] if x]
+                show("<b>why the rule picked it</b><br>" + "<br>".join("▲ " + x for x in why))
+                show("<b>main risk</b><br>" + "<br>".join(f'<span class="dn">▼</span> {esc(x)}' for x in (
+                    risk or ["no warning found, but any single stock can halve: that is why the rest goes to an index fund"])[:2]))
+        else:
+            qty = 0
+            sec(f"{m_name}: no stock this month", "nothing passed at a price you can afford")
+            show('<div class="empty">put the whole amount in the index fund. waiting is part of the rule.</div>')
+    with c2:
+        spent = qty * pk.price if qty else 0
+        sec("your money this month")
+        show(table([dict(a=f"<b>{esc(pk.symbol)}</b> · {qty} share{'s' if qty != 1 else ''}", v=f"₹{spent:,.0f}")] * bool(qty)
+                   + [dict(a="a Nifty 500 (or Nifty 50) index fund", v=f"₹{p['amount'] - spent:,.0f}")],
+                   [("a", "where"), ("v", "amount")], numeric={"v"}))
+        with st.expander("change my plan"):
+            with st.form("plan"):
+                amt = st.number_input("amount a month ₹", 100, 1000000, p["amount"], 100)
+                shr = st.slider("share for the stock", 0, 100, p["stock_share"], 10, format="%d%%",
+                                help="the rest goes to the index fund. a smaller share = one bad pick hurts less")
+                exc = st.multiselect("industries to leave out", sorted(b.industry.dropna().unique()),
+                                     [i for i in p["exclude"] if i in set(b.industry.dropna())])
+                if st.form_submit_button("save and choose again"):
+                    monthly.save_plan(amt, shr, exc)
+                    monthly.unlock(pk.month)
+                    st.rerun()
+        if isinstance(pk.skipped, str) and pk.skipped:
+            with st.expander("ranked higher, but passed over"):
+                show("<br>".join(esc(x) for x in pk.skipped.split("; ")))
+
+    todo = []
+    for x in pos.itertuples():
+        px_ = prices(x.symbol)
+        if len(px_):
+            al_ = [a for a in rising.position_alerts(x.buy_price, x.buy_date, float(px_.close.iloc[-1]), asof,
+                                                     bs.status.get(x.symbol, "–"), latest_q(x.symbol)) if a[0] in ("EXIT", "REVIEW")]
+            todo += [dict(s=f"<b>{esc(x.symbol)}</b>", a=f'<span class="{"dn" if al_[0][0] == "EXIT" else "am"}">{al_[0][0].lower()}</span>',
+                          _wrap=esc(al_[0][1]))] if al_ else []
+    sec("what you own", f"{len(pos)} stocks · {len(todo)} need a look · {len(pos) - len(todo)} have no alert")
+    show(table(todo, [("s", "symbol"), ("a", "rule says"), ("_wrap", "why")]) if todo else '<div class="empty">nothing to do</div>')
+
+    past, now_ = monthly.picks().dropna(subset=["symbol"]), []
+    for x in past.itertuples():  # adjusted for splits since the pick, in the pick's own price units
+        h_ = prices(x.symbol)
+        a_ = pd.Series(adjust_prices(h_.close).to_numpy(), index=pd.to_datetime(h_.trade_date)).dropna() if len(h_) else pd.Series()
+        now_.append(x.price * a_.iloc[-1] / a_[pd.Timestamp(x.date)] if pd.Timestamp(x.date) in a_.index else float("nan"))
+    rec = monthly.record(past.assign(now=now_), str(asof.date()), month_index(tuple([*past.date, str(asof.date())])))
+    sec("how the picks are doing", "every pick, kept forever · against the Nifty 500 over the same days")
+    show(table([dict(m=f"{pd.Timestamp(x.date):%b %Y}", s=f"<b>{esc(x.symbol)}</b>", p=num(x.price, 2), n=num(x.now, 2),
+                     r=pct(x.ret, 1), i=pct(x.nifty, 1), d=pct(x.ret - x.nifty, 1)) for x in rec.itertuples()],
+               [("m", "month"), ("s", "stock"), ("p", "price then"), ("n", "now"), ("r", "stock"), ("i", "Nifty 500"), ("d", "difference")],
+               numeric={"p", "n", "r", "i", "d"}))
+    show(f'<div class="note">{monthly.PROOF}</div>')
+
+
+with t_month:
+    month_tab()
 
 # ---------------------------------------------------------------- today
 with t_today:
@@ -1084,11 +1206,11 @@ with t_board:
                                       "− 1 for one-off quarters")],
                     [("g", "gate"), ("_wrap", "rule")]))
                 show('<div class="note">prices adjusted for splits and bad prints · results are public ~45–60 days after the quarter · '
-                     'thresholds were chosen by judgment and checked on a 2-year backtest (see <b>scoreboard</b>) — '
+                     'thresholds were chosen by judgment and checked on a 3-year backtest (see <b>scoreboard</b>) — '
                      'transparent, not magic. open any stock to see every test applied to it.</div>')
     f1, f2, f3, f4 = st.columns([2, 3, 1, 1])
     statuses = f1.multiselect("status", STATUSES, ["LEADER", "EMERGING"],
-                              help="wait had no edge in the backtest (median −10%) — a watch list, not a buy list")
+                              help="wait did worse than leader and emerging in the backtest, and hit the −20% stop more often: a watch list, not a buy list")
     inds = sorted(b.industry.dropna().unique())
     f2.multiselect("exclude industries", inds, [i for i in DEFAULT_EXCLUDE if i in inds], key="excl",
                    help="war / oil / IT-sensitive sectors excluded by default")
@@ -1132,11 +1254,21 @@ def breakout_daily(sym):
     return d.set_index("date") if d is not None else pd.DataFrame()
 
 
-GRADE_TXT = {"A": ("up", "grade A — box breakout + a growing company: the only setup that beat the typical stock in 20 years "
-                         "(86% made money, 9% hit the stop; 22 cases, a small sample)"),
+GRADE_TXT = {"A": ("up", "grade A — box breakout + a growing company: the best setup in the tests, about level with the typical stock "
+                         "(70% made money, 14% hit the stop; 64 cases since 2023, a small sample)"),
              "B": ("am", "grade B — held up better than most (a box, or a base tested 4+ times) but still trailed the typical stock"),
              "C": ("dn", "grade C — this kind of breakout lost to simply holding the typical stock in the 20-year test")}
 TF = {"base": "monthly", "trendline": "weekly", "swing": "daily", "box": "weekly"}
+
+
+def box_trend(r):
+    """How boxes did split by the stock's own 12-month trend: the one extra check that held before 2018 and after."""
+    if r["pattern"] != "box" or pd.isna(r.get("trend")):
+        return ""
+    up = r["trend"] > breakouts.TREND
+    e = next((x for x in breakouts.evidence().get("box_trend", []) if x["period"] == "all" and x["trend"].startswith("up") == up), None)
+    return (f'12-month trend {pct(r["trend"])}: boxes in stocks {"already up 20%+" if up else "not up 20%"} made money '
+            f'{e["won"]:.0%} of the time and hit the stop {e["stopped"]:.0%}<br>') if e else ""
 
 
 def breakout_card(r):
@@ -1153,6 +1285,7 @@ def breakout_card(r):
          f'targets {num(r["target1"], 2)} / {num(r["target2"], 2)} (typical / good outcome of past breakouts of this kind) · '
          f'reward÷risk {num(r["reward_risk"], 1)}'
          f'{" · growth: <b>" + esc(str(gl).lower()) + "</b>" if isinstance(gl, str) else ""}<br>'
+         f'{box_trend(r)}'
          f'<span class="dim">{rec}</span></div>')
 
 
@@ -1161,9 +1294,9 @@ with t_bo:
     if bo.empty:
         show('<div class="note">no breakout scan yet — click <b>update data</b> (or run <b>python breakouts.py</b>)</div>')
     else:
-        show('<div class="note">chart breakouts on every liquid stock, graded by how that kind of setup did across 112,311 past '
+        show('<div class="note">chart breakouts on every liquid stock, graded by how that kind of setup did across 109,730 past '
              'breakouts (2006–2026, breakout lab). on their own, breakouts trailed the typical stock; a box breakout by a growing '
-             'company was the exception. research tool, not advice.</div>')
+             'company did best, about level with it. research tool, not advice.</div>')
         f1, f2, f3 = st.columns([1, 3, 1])
         grades = f1.multiselect("grade", ["A", "B", "C"], default=["A", "B"])
         setups = f2.multiselect("setup", list(breakouts.SETUP), default=["box_break", "box_near", "base_near", "base_retest"],
@@ -1230,17 +1363,6 @@ with t_bo:
                     st.plotly_chart(fig, width="stretch", config=PLOT)
 
 # ---------------------------------------------------------------- long-term
-@st.cache_data(ttl=300)
-def longterm_scores():
-    return longterm.load()
-
-
-@st.cache_data(ttl=3600)
-def longterm_check(sym):
-    r = longterm.check(sym, longterm_scores())
-    return None if r is None else r.to_dict()
-
-
 def lt_p(x, signed=False):
     return '<span class="dim">–</span>' if x is None or pd.isna(x) else (f"{x:+.0%}" if signed else f"{x:.0%}")
 
@@ -1779,7 +1901,7 @@ with t_hist:
         sec("does it work? backtest", "median 6-month return of each label vs every other stock · bought at each results season")
         st.plotly_chart(viz.scoreboard(rows), width="stretch", config=PLOT)
         show('<div class="note">tall amber/green bars above the grey "everything else" bar = the labels picked better than the market. '
-             '3 years (Jun 2023 – May 2026): a rally, the 2024–25 fall and the recovery. still one cycle — the live record below is the real test.</div>')
+             '3 years (results from Jun 2023 to Mar 2026): a rally, the 2024–25 fall and the recovery. still one cycle — the live record below is the real test.</div>')
 
     # ---- rules sandbox: change any threshold, see today's board and the backtest re-run instantly
     if rising.SEASONS_FILE.exists():

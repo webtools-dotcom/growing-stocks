@@ -116,7 +116,7 @@ assert suspect_days(_c) == [_d[2].date()], suspect_days(_c)
 print("bad-day detector ok")
 
 # older Upstox candles join Rising's: rescaled by the overlap (a 1:2 split since), refused across a hole
-from breakouts import stitch  # noqa: E402
+from breakouts import clean_joined, stitch  # noqa: E402
 
 dt = pd.bdate_range("2022-01-03", periods=60)
 new = pd.DataFrame(dict(date=dt[30:], open=50.0, high=51.0, low=49.0, close=50.0, volume=200.0))
@@ -126,6 +126,9 @@ assert len(s) == 60 and s.close.iloc[0] == 50 and s.volume.iloc[0] == 200 and s.
 gap = pd.concat([old.head(5), old[old.date >= dt[30]]])  # old stops 5 weeks before the seam
 assert len(stitch(gap.assign(date=list(dt[:5] - pd.Timedelta(days=60)) + list(gap.date[5:])), new)) == 30
 assert len(stitch(old.assign(close=[100.0, 300.0] * 25), new)) == 30  # sources disagree: new only
+_j = pd.DataFrame(dict(date=dt, open=1.0, high=1.0, low=1.0, close=[800.0] * 20 + [100.0] * 40, volume=1.0))
+_j = clean_joined(_j.assign(close=_j.close.where(_j.index != 40, 900.0)))  # a demerger, then a one-day bad print
+assert len(_j) == 59 and (_j.close == 100).all(), _j.close.tolist()
 print("stitch ok")
 
 # long-term lens: the lab's checks score a synthetic company the same way
@@ -167,3 +170,25 @@ assert settings.full_model("gemini", "gemini-3.5-flash") == "gemini/gemini-3.5-f
 assert settings.full_model("gemini", " gemini/gemini-3.5-flash ") == "gemini/gemini-3.5-flash"
 assert settings.full_model("openrouter", "z-ai/glm-5.3-flash") == "openrouter/z-ai/glm-5.3-flash"
 print("model names ok")
+
+# one stock a month: best score that is affordable, not owned, not vetoed; None when nothing passes
+import monthly  # noqa: E402
+
+_b = pd.DataFrame(dict(symbol=["HOTT", "DEAR", "MINE", "FLAG", "GOOD", "NEXT"], status=["HOT"] + ["LEADER"] * 3 + ["EMERGING"] * 2,
+                       score=[99, 90, 80, 70, 60, 50], close=[10, 900, 10, 10, 400, 10], industry="x"))
+_r, _p = monthly.choose(_b, 500, {"MINE"}, {"FLAG": "on NSE's watch list"})
+assert _r.symbol == "GOOD" and [s for s, _ in _p] == ["DEAR", "MINE", "FLAG"], (_r, _p)
+assert monthly.choose(_b, 500, exclude=["x"])[0] is None and monthly.choose(_b, 5)[0] is None
+_rec = monthly.record(pd.DataFrame(dict(date=["2026-12-01"], price=[100.0], now=[110.0])), "2026-12-21", {"2026-12-01": 200, "2026-12-21": 210})
+assert round(_rec.ret[0] - _rec.nifty[0], 4) == .05
+print("monthly pick ok")
+
+# older NSE filings: operating profit and margin the way Screener defines them; banks (no sales line) are skipped
+from data_sync import parse_xbrl  # noqa: E402
+
+_t = lambda k, v, c="OneD": f'<in-bse-fin:{k} contextRef="{c}" unitRef="INR" decimals="-4">{v}</in-bse-fin:{k}>'
+_doc = (_t("RevenueFromOperations", 9e9, "FourD") + _t("RevenueFromOperations", 1000000000) + _t("OtherIncome", 20000000) + _t("FinanceCosts", 10000000)
+        + _t("DepreciationDepletionAndAmortisationExpense", 30000000) + _t("ProfitBeforeTax", 130000000) + _t("ProfitLossForPeriod", 100000000))
+assert parse_xbrl(_doc) == (100.0, 15.0, 15.0, 10.0), parse_xbrl(_doc)
+assert parse_xbrl(_t("InterestEarned", 5) + _t("ProfitLossForPeriod", 5)) is None
+print("older filings ok")

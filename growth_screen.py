@@ -17,16 +17,31 @@ LAG_DAYS = 60      # backtest entry: 60d after quarter end (SEBI max: 45d, Q4: 6
 HOLD = 126         # ~6 months of trading days
 TOP = 10
 
+
+def with_older(qr, con):
+    """Add quarters Screener no longer shows (data_sync.py older-results). A company is left out when the two sources
+    differ by over 5% on a quarter both have (a demerger or restated accounts): mixing them would invent growth."""
+    try:
+        old = con.execute("select * from older_results where sales_cr is not null").df()
+    except Exception:  # not downloaded: tests start later
+        return qr
+    old["quarter_end"] = pd.to_datetime(old.quarter_end)
+    both = old.merge(qr, on=["isin", "quarter_end"], suffixes=("", "_s"))
+    differ = both[(both.sales_cr / both.sales_cr_s.where(both.sales_cr_s > 0) - 1).abs() > .05]["isin"]
+    return pd.concat([qr, old[~old["isin"].isin(differ)]]).drop_duplicates(["isin", "quarter_end"], keep="first")
+
+
 con = open_db()
 inst = con.execute("select isin, symbol, company_name, sector, market_cap_cr from instruments").df()
 qr = con.execute("""select isin, quarter_end, sales_cr, op_profit_cr, opm_pct, net_profit_cr
-                    from quarterly_results where quarter_end >= '2022-06-30'""").df()
+                    from quarterly_results where quarter_end >= '2021-06-30'""").df()
 qr["quarter_end"] = pd.to_datetime(qr["quarter_end"])
 # fresher quarters scraped from Screener (screener_refresh.py) override the DB's copy
 _sq = Path(__file__).resolve().parent / "data" / "screener_q.csv"
 if _sq.exists():
     sq = pd.read_csv(_sq, parse_dates=["quarter_end"]).merge(inst[["isin", "symbol"]], on="symbol").drop(columns="symbol")
     qr = pd.concat([qr, sq[qr.columns]]).drop_duplicates(["isin", "quarter_end"], keep="last")
+qr = with_older(qr, con)
 try:  # actual NSE filing time per company and quarter (data_sync.py result-dates)
     FILED = con.execute("""select coalesce(i.isin, r.isin) isin, quarter_end, min(filed) filed from result_dates r
                            left join instruments i on i.symbol = r.symbol and r.isin not in (select isin from instruments)

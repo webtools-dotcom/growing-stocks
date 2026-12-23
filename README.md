@@ -57,7 +57,7 @@ Three promises it keeps:
 
 | Promise | What it means for you |
 |---|---|
-| **Proof, not opinion** | Every rule was tested on three years of past data before it was used, and the test comes with the app so you can run it yourself. Rules that failed the test were thrown out. |
+| **Proof, not opinion** | Every rule is tested on about three years of past data, and the test comes with the app so you can run it yourself. Rules that failed the test were thrown out. |
 | **Nothing hidden** | For every stock you can see which checks it passed, its real numbers next to each limit, and what would change its label. |
 | **Runs on your computer** | No account, no subscription, no key needed for market data. Your data stays on your machine. |
 
@@ -107,7 +107,12 @@ quit: next time it continues from where it stopped. After that, each daily updat
 
 ```bash
 python data_sync.py backfill 1650
+python data_sync.py older-results
 ```
+
+The first line fetches older prices. The second (about 45 minutes, and it continues if you stop it) fetches quarterly
+results that Screener no longer shows, straight from the companies' NSE filings. Growth compares a quarter with the
+same quarter a year earlier, so without them the growth rules can only be tested from December 2024.
 
 ---
 
@@ -138,8 +143,26 @@ The top bar shows the date of the data and how many stocks carry each label. The
 | **leader** | Business growing strongly, price near its highs, already up 80–150% in a year | The strongest group in the tests |
 | **emerging** | Growth is speeding up or profit margins are getting wider, and the price has started to agree. Up less than 80% in a year | Earlier stage, similar results in the tests |
 | **wait** | Business is growing but the price hasn't agreed yet | Watch only. The **trigger** is the price it has to close above first |
-| **hot** | Passes everything, but already up more than 150% in a year | Shown on purpose, **not** a buy: these fell hardest in the tests |
+| **hot** | Passes everything, but already up more than 150% in a year | Shown on purpose, **not** a buy: about half of these hit the −20% stop in the tests |
 | **broke** | Was on the list yesterday, isn't today | Check why, especially if you own it |
+
+### this month: one stock, once a month
+
+![This month: the stock, the index share and what you own](docs/screenshots/month.png)
+
+For people who don't want to follow the market every day. Open it once a month:
+
+- **The stock**: the steadiest *leader* or *emerging* stock that you don't already own and whose share price fits your
+  money. It shows how many shares, the cost, the price to sell at, the review date, three plain reasons and the main
+  risk. It is chosen on the first scan of the month and doesn't change after that.
+- **The index fund**: the rest of your money. One stock can halve; an index fund holds hundreds. Choose the split under
+  **change my plan** (it starts at half and half).
+- **No stock this month**: if nothing passes at your price, everything goes to the index fund.
+- **What you own**: only the stocks that hit the exit rule or are due for the six-month review.
+- **How the picks are doing**: every pick is saved and compared with the Nifty 500 over the same days, good or bad.
+
+Stocks on NSE's watch lists, or with a serious recent filing, are skipped, and you can see which ones.
+It shows what a tested rule picked. It isn't advice, and it never places an order: you decide.
 
 ### today: what needs your attention
 
@@ -170,21 +193,23 @@ kind of breakout actually worked out in the past.**
 
 The four patterns it looks for:
 
-| Pattern | What it looks like | How it did in 20 years (112,311 past breakouts, 2006–2026) |
+| Pattern | What it looks like | How it did in 20 years (109,730 past breakouts, 2006–2026) |
 |---|---|---|
 | **box** | The price moves sideways in a narrow range for 6+ months, then closes above the top of that range | 57% made money, 17% hit the stop. The steadiest pattern |
-| **long base** | A price level the stock touched 3+ times over 3+ years and couldn't close above, then finally does | Half did little (middle result +1%), a few went up a lot, so the average was +22%. Like a lottery |
+| **long base** | A price level the stock touched 3+ times over 3+ years and couldn't close above, then finally does | Half did little (middle result +1%), a few went up a lot, so the average was +23%. Like a lottery |
 | **trendline** (weekly) | A falling line joining lower and lower peaks, then a close above it | Lost to the average stock in every test |
 | **swing line** (daily) | The same idea on a short daily chart, for quick trades | Lost to the average stock in every test |
 
-**The honest result:** on their own, breakouts did *worse* than simply holding an average stock. There was one
-exception. **Grade A** is a box breakout by a company this app already marks as *leader* or *emerging*: 86% made
-money and only 9% hit the stop. But that is only 22 cases since 2023, so treat it as a hint, not a promise.
-It matches the lesson of the whole app: **a growing business plus a price that agrees beats either one alone.**
+**The honest result:** on their own, breakouts did *worse* than simply holding an average stock. The best
+group was **grade A**: a box breakout by a company this app already marks as *leader* or *emerging*. 70% made money
+and 14% hit the stop, about level with the average stock. That is only 64 cases since 2023, so treat it as a hint,
+not a promise. (An earlier version of this page said 86%, from 22 cases. More data brought it down.)
 
 Every setup gets:
 - **Grade A, B or C.** A = box + growing company. B = any box, or a long base touched 4+ times (held up better
   than most, but still trailed the average stock). C = everything else.
+  Boxes in a stock already up 20%+ over the past 12 months are listed first: they made money 60% of the time
+  against 55% for other boxes, and hit the stop less (14% against 18%). It held both before 2018 and after.
 - **Trigger**: the closing price that counts as a breakout. **Gap** shows how far away it is ("2% to go") or how
   far above it the price already is ("3% above").
 - **Stop**: the closing price where the idea is wrong. It uses the *closing* price on purpose, because brief dips
@@ -217,15 +242,15 @@ The rest of Rising looks about six months ahead. This tab is for long-term money
 month and left for years. It answers one question honestly: **what, known on the day you buy, came before a stock
 doubling over the next 5 years?**
 
-It was tested on 1,078 NSE companies. Each was judged only on what was public on 30 September of 2017, 2018, 2019,
-2020 and 2021, then followed for 5 years: 3,819 cases in all. Every result is compared with stocks bought **on the
-same day**, because the year you buy matters enormously (28% of stocks doubled from 2017, 74% from 2019).
+It was tested on 1,075 NSE companies. Each was judged only on what was public on 30 September of 2017, 2018, 2019,
+2020 and 2021, then followed for 5 years: 3,808 cases in all. Every result is compared with stocks bought **on the
+same day**, because the year you buy matters enormously (29% of stocks doubled from 2017, 74% from 2019).
 
 | What you did | Doubled in 5 years | Lost money |
 |---|---:|---:|
-| Bought one stock | 47% | 23% |
-| **Split the money equally over 5 stocks** | **67%** | **4%** |
-| Split it over 5 stocks that were cheap for their sales | 74% | 3% |
+| Bought one stock | 48% | 23% |
+| **Split the money equally over 5 stocks** | **68%** | **4%** |
+| Split it over 5 stocks that were cheap for their sales | 75% | 3% |
 
 What it found, in plain words:
 
@@ -236,7 +261,7 @@ What it found, in plain words:
 3. **"Good company" checks on their own did not raise the chance of doubling.** Steady sales, a high return on
    capital and low debt were usually already priced in. They did make a 50% fall a little less likely.
 4. **Loss-making companies** lost money most often (34%).
-5. **Nothing is a sure thing.** The best odds of a single stock doubling were about 6 in 10.
+5. **Nothing is a sure thing.** The best odds of a single stock doubling were just under 6 in 10.
 
 The tab has four views. It opens on the list:
 
@@ -245,12 +270,12 @@ The tab has four views. It opens on the list:
 
   | Group | What it means | Doubled in 5 yrs | Lost money | 5 such stocks: lost money |
   |---|---|---:|---:|---:|
-  | 1. cheap + healthy + improving | cheap for its sales, F-score 6+ of 9, profitable, pays its interest, 3+ of 5 improving signs | 53% (+8) | 18% (−6) | 1% |
-  | 2. cheap + healthy | the same, with 2 improving signs | 52% (+6) | 18% (−6) | 1% |
-  | 3. cheap | cheap for its sales and profitable | 55% (+7) | 19% (−4) | 2% |
+  | 1. cheap + healthy + improving | cheap for its sales, F-score 6+ of 9, profitable, pays its interest, 3+ of 5 improving signs | 56% (+11) | 17% (−7) | under 1% |
+  | 2. cheap + healthy | the same, with 2 improving signs | 54% (+7) | 17% (−6) | under 1% |
+  | 3. cheap | cheap for its sales and profitable | 56% (+8) | 18% (−5) | 2% |
   | 4. fair price | P/E under 40, not already up 100%+ in a year | 54% (+3) | 16% (−4) | 2% |
-  | 5. strong but pricey | 4+ good-company checks, but not cheap | 47% (−5) | 19% (−1) | 4% |
-  | 6. loss-making | made a loss in its latest year | 43% (−1) | 34% (+9) | 10% |
+  | 5. strong but pricey | 4+ good-company checks, but not cheap | 47% (−5) | 19% (0) | 4% |
+  | 6. loss-making | made a loss in its latest year | 43% (−1) | 34% (+10) | 10% |
 
   - **F-score** (Piotroski): 9 yes/no checks that the business got healthier over the last year (profit, cash, return
     on assets, debt, margins, sales per rupee of assets, no new shares). Indian studies report it separating winning
@@ -265,7 +290,7 @@ The tab has four views. It opens on the list:
   How this was tested: the rules were chosen on buy years 2017–2020 only, then checked once on hidden years 2021 and
   2022. "Cheap + healthy + improving" beat stocks bought the same day in every training year and in both hidden years,
   mostly by losing less: fewer losses and fewer 50% crashes. In a simulation of ₹1,000 a month from Oct 2017 to Sep 2022,
-  spread over 5 stocks a month, every tested group beat random picks (₹60,000 became about ₹2.4 lakh vs ₹2.05 lakh),
+  spread over 5 stocks a month, every tested group beat random picks (₹60,000 became about ₹2.6 lakh vs ₹2.1 lakh),
   though plain "cheap" ended slightly ahead in that rally. It's a list of groups with better past odds, not a buy list.
 - **what the test found**: the chart and tables above, with every check's result.
 - **check a stock**: six yes/no questions anyone can read (Is it selling more every year? Is the profit real cash?)
@@ -418,20 +443,28 @@ and the sandbox all read from it, so what you see can never be different from wh
 
 ## Does it actually work? The proof
 
-The rules were tested like this: go back to the start of each month from **June 2023 to May 2026** (36 months),
+The rules were tested like this: go back to each month from **June 2023 to June 2026** (37 months),
 use only the results and prices public on that date, pick the stocks, and see what happened over the next six
 months. That period had a strong rise (the average stock +15% in six months), the 2024–25 small-cap fall, and
 the recovery. Prices are adjusted for splits and bonuses, and one-day bad prices are removed.
+
+> [!NOTE]
+> **A correction.** Until December 2026 this page claimed the same 3 years, but most companies had no results in the
+> database before mid-2023, and growth needs a year-earlier quarter to compare with. So the labels were really tested
+> on about 18 months. The missing results have now been added from the companies' own NSE filings and every number
+> below re-run. That made June 2023 to November 2024 a fair exam, on months the rules had never seen: leaders and
+> emerging stocks still beat the average stock, by 4 points over six months on average, in 15 of 18 months. The
+> middle stock among them only roughly matched it: a few big winners made the difference.
 
 **How each label did over the next six months** (bought at every results season):
 
 | Label | Middle result | How many went up |
 |---|---:|---:|
-| leader | **+11.4%** | 65% |
-| emerging | **+11.3%** | 69% |
-| hot | +7.3% | 62% (but more than half hit the −20% stop along the way, see below) |
-| wait | +0.7% | 52% |
-| every other profitable, liquid stock | +1.8% | 52% |
+| leader | **+11.1%** | 61% |
+| emerging | **+10.3%** | 62% |
+| hot | +9.8% | 63% (but about half hit the −20% stop along the way, see below) |
+| wait | +3.8% | 58% |
+| every other profitable, liquid stock | +1.5% | 52% |
 
 *"Middle result" (the median) means half did better and half did worse. It isn't pulled up by one lucky stock.*
 
@@ -439,22 +472,35 @@ the recovery. Prices are adjusted for splits and bonuses, and one-day bad prices
 
 | How the 15 were chosen | Extra return | How many went up | Hit the −20% stop | Months it beat the market |
 |---|---:|---:|---:|---:|
-| **Steadiness score** (used now) | **+9.8%** | **68%** | **28%** | **82%** |
-| Fastest growth numbers (used before) | +6.7% | 61% | 38% | 71% |
-| 15 random growing companies (average of 50 tries) | +6.9% | 60% | 37% | 64% |
+| **Steadiness score** (used now) | **+9.5%** | **66%** | **24%** | **86%** |
+| Fastest growth numbers (used before) | +6.8% | 57% | 39% | 81% |
+| 15 random growing companies (average of 50 tries) | +4.8% | 55% | 36% | 66% |
 
 Two surprises that changed the app:
 
-1. **Picking the biggest growth numbers did no better than picking at random.** Huge jumps are often one-offs, or
-   growth from a very small starting point. Sorting by steadiness improved the extra return by about half and cut
-   the number of stopped-out trades from about two in five to about one in four. It worked in both the falling and the
-   rising market.
-2. **Leaders that had already risen more than 150% were a trap.** With the same growth and trend, they hit the
-   −20% stop 56% of the time, compared with 26% for leaders up 80–150%. They now get their own **hot** label.
+1. **Picking the biggest growth numbers was a rough ride.** Huge jumps are often one-offs, or growth from a very small
+   starting point. They hit the stop more often than growing companies picked at random. Sorting by steadiness
+   doubled the extra return of a random pick and cut the stopped-out trades from more than one in three to one in
+   four. It worked in the rise, the fall and the recovery.
+2. **Leaders that had already risen more than 150% were a bumpier ride for the same return.** They hit the −20% stop
+   48% of the time, compared with 32% for leaders up 80–150%. They get their own **hot** label.
 
-Ideas that were tested and **thrown out** because they didn't hold up: removing growth jumps above 100%, a strict
-"calm price only" filter, switching rules depending on the overall market, and sorting by recent price momentum
-(it worked in rising markets and lost money in the 2024–25 fall).
+Ideas that were tested and **not used** because they didn't clearly hold up: removing growth jumps above 100%, a strict
+"calm price only" filter, stricter or looser growth limits, a cheap P/E or P/S test, switching rules depending on the
+overall market, and adding price momentum to the steadiness score (it helped in some periods and hurt in others).
+
+**And one stock a month?** The *this month* tab was replayed with ₹500 a month from June 2023 to December 2026, costs
+included, tax not. "Middle" and "unlucky" come from 150 imaginary investors who each took one of the top five every month:
+
+| What they bought | Middle investor, a year | Unlucky 1 in 10 |
+|---|---:|---:|
+| **The rule's stock, with the exit rule** | **+20%** | +4% |
+| Any random leader or emerging stock, with the exit rule | +19% | −4% |
+| Any random stock, with the exit rule | −1% | −19% |
+| Nifty 500 | +7% | +7% |
+
+Always taking the very first pick made +12%. The gap between +20%, +12% and +4% is luck: with one stock a month,
+luck is a big part of the result. That is why the tab puts an index fund beside it.
 
 You can re-run every number yourself. See [For developers](#for-developers).
 
@@ -467,18 +513,18 @@ The app suggests one simple rule for what you hold:
 > **Sell if the price closes 20% below what you paid. At six months, keep it only if it is still a leader or
 > emerging.**
 
-Is that the best rule? Here is the honest test (294 finished trades, every results season since mid-2023; every
+Is that the best rule? Here is the honest test (578 finished trades, every results season since mid-2023; every
 rule sells within six months, so they are compared fairly):
 
 | Exit rule | Average | Middle result | How many went up | Worst trade | Worst 10% |
 |---|---:|---:|---:|---:|---:|
-| Hold six months, no stop | +9.8% | +5.2% | 56% | −52% | −26% |
-| **−20% stop, review at six months** (used now) | +7.9% | −0.3% | 50% | **−34%** | **−22%** |
-| Sell when quarterly growth breaks | +9.7% | +6.0% | 55% | −54% | −23% |
-| Growth break or −20% stop | +7.8% | +1.2% | 50% | −34% | −22% |
+| Hold six months, no stop | +12.6% | +7.7% | 58% | −56% | −26% |
+| **−20% stop, review at six months** (used now) | +11.6% | +5.0% | 54% | **−35%** | **−22%** |
+| Sell when quarterly growth breaks | +11.5% | +7.1% | 58% | −56% | −24% |
+| Growth break or −20% stop | +10.7% | +4.0% | 54% | −35% | −22% |
 
-**What this means:** the stop is like insurance, and insurance costs something. It gives up about 2 points of
-average return, and in exchange your worst trade is −34% instead of −52%. For a small account that can't afford
+**What this means:** the stop is like insurance, and insurance costs something. It gives up about 1 point of
+average return, and in exchange your worst trade is −35% instead of −56%. For a small account that can't afford
 one big disaster, that's usually worth it. A bigger, well-spread portfolio might prefer to just hold. Selling
 when growth breaks is shown as a **warning** on your positions, not an exit, because it made almost no difference
 at the same six-month horizon.
@@ -601,11 +647,13 @@ So you can judge the evidence fairly:
   buyouts, delistings). The tests include the 124 whose results Screener still has; if one stopped trading during a
   hold, it counts at its last traded price. Companies that left before mid-2022 are still missing. Adding them
   changed the results by only about 0.1 point.
+- **Some older results are missing.** The 2021–2023 results come from NSE filings. Companies whose figures there don't
+  match Screener's within 5%, and banks, are left out of the early months.
 - **Three years is one market cycle.** It includes a rise, a fall and a recovery, but not a long bear market.
 - **Old market values are estimated** from today's, scaled by price. New shares issued in between are ignored.
 - **Results count from the day NSE shows they were filed** (after 3:30 pm counts as the next day). The tests buy 60
   days after each quarter ends; the 2–5% of companies that hadn't filed by then are left out of that season.
-- **Small samples.** Some results (like grade A breakouts, 22 cases) rest on few examples. The app says so where it
+- **Small samples.** Some results (like grade A breakouts, 64 cases) rest on few examples. The app says so where it
   matters.
 - The desktop shortcut is Windows-only. The app itself runs anywhere Python does.
 
@@ -649,6 +697,7 @@ flowchart TD
 |---|---|
 | `app.py` | The Streamlit screens |
 | `rising.py` | Rules, labels, the "how it was ranked" explainer, daily update and scan, scoreboard backtest, exit rule |
+| `monthly.py` | The one-stock-a-month pick, your plan, and the record against the Nifty 500 |
 | `growth_screen.py` | Loads the database; point-in-time growth, trend, volatility and accumulation measures |
 | `data_sync.py` | Builds and updates the database from NSE; split adjustment, ISIN-change merging, price checks against NSE, history backfill, actual result filing dates, delisted companies for the tests |
 | `screener_refresh.py` | Latest quarters, capex and industry for checked companies (saves every 25 companies, so it can resume) |
@@ -699,7 +748,7 @@ python test_rules.py
 
 `research.py` builds the month-by-month data (35 entry dates, about 30 possible signals, the next six months'
 return and worst fall for every stock), then compares rule sets and sorting methods across three separate
-periods. The breakout grades come from a separate 20-year study of 112,311 breakouts; its results are saved in
+periods. The breakout grades come from a separate 20-year study of 109,730 breakouts; its results are saved in
 `breakout_evidence.json`.
 
 ### Contributing

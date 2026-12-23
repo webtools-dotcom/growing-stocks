@@ -5,7 +5,8 @@
 
 Point-in-time: each month only uses results public by then (60-day lag) and prices up to that day. Limits: the stock
 list is today's listings (companies delisted since are missing), and market cap back then is estimated from today's.
-Needs price history from 2022: python data_sync.py backfill 1650"""
+Needs price history from 2022 (python data_sync.py backfill 1650) and the results Screener no longer shows
+(python data_sync.py older-results): without them the growth labels only exist from December 2024."""
 from pathlib import Path
 
 import numpy as np
@@ -16,15 +17,11 @@ import growth_screen as g
 
 OUT = ROOT / "data" / "research_panel.pkl"
 
-# full-depth quarterly history (growth_screen trims to 2022+), Screener overrides DB
+qr = g.qr  # includes the older NSE filings, if data_sync.py older-results has been run
 con = g.open_db()
-qr = con.execute("select isin, quarter_end, sales_cr, op_profit_cr, opm_pct, net_profit_cr from quarterly_results").df()
 dm = con.execute("select isin, trade_date, delivery_pct, volume from daily_market").df()
 mcap_now = con.execute("select isin, market_cap_cr from instruments").df().set_index("isin").market_cap_cr
 con.close()
-qr["quarter_end"] = pd.to_datetime(qr.quarter_end)
-sq = pd.read_csv(ROOT / "data/screener_q.csv", parse_dates=["quarter_end"]).merge(g.inst[["isin", "symbol"]], on="symbol").drop(columns="symbol")
-qr = pd.concat([qr, sq[qr.columns]]).drop_duplicates(["isin", "quarter_end"], keep="last")
 dm["trade_date"] = pd.to_datetime(dm.trade_date)
 deliv = dm.pivot(index="trade_date", columns="isin", values="delivery_pct").reindex(g.close.index)
 ind = pd.read_csv(ROOT / "data/industry.csv").merge(g.inst[["isin", "symbol"]], on="symbol").set_index("isin").industry
