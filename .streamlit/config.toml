@@ -1,14 +1,14 @@
 [theme]
-base = "dark"
-primaryColor = "#d9a54b"
-backgroundColor = "#0f100d"
-secondaryBackgroundColor = "#171813"
-textColor = "#d6d3c4"
-borderColor = "#2a2b24"
-baseRadius = "none"
-font = "JetBrains Mono:https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
-codeFont = "JetBrains Mono:https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
-baseFontSize = 14
+base = "light"
+primaryColor = "#00463c"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f3f6f4"
+textColor = "#10201b"
+borderColor = "#dde4e0"
+linkColor = "#00463c"
+baseRadius = "0.5rem"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+baseFontSize = 16
 
 [server]
 headless = false     # open the browser automatically on `streamlit run app.py`

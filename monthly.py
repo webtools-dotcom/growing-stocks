@@ -14,10 +14,10 @@ from config import DATA, nse_session
 from safeio import read_json, save_csv, save_json
 
 PLAN, PICKS, INDEX = DATA / "plan.json", DATA / "monthly_picks.csv", DATA / "nifty500.json"
-PROOF = ("before you trust it: this exact rule was replayed with ₹500 a month from June 2023 to December 2026, using only what was public "
-         "each day, costs included, tax not. investors taking one of its top 5 picks each month and following the exit rule: the middle one made about 20% a year, the "
-         "unlucky 1 in 10 under 4%. always taking the #1 pick: 12%. nifty 500: 7%. random stocks: about -1%. "
-         "it's one 3½-year period, and one stock can still halve.")
+PROOF = ("return a year if you had put in ₹500 a month from June 2023 to December 2026, using only what was public each day. "
+         "costs are included, tax is not. exits follow the app's own rule.")
+PROOF_BARS = [("One of its top 5 each month: the middle investor", 20, "about 20%", "best"), ("Always its first pick", 12, "12%", ""),
+              ("One of its top 5: the unlucky 1 in 10", 4, "under 4%", ""), ("Nifty 500", 7, "7%", "index"), ("Random stocks", -1, "about −1%", "index")]
 COLS = ["month", "date", "symbol", "price", "status", "score", "budget", "skipped"]
 
 
