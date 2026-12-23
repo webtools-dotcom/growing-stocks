@@ -4,7 +4,7 @@
 
 **A free app that finds Indian (NSE) companies whose business is growing fast, and shows you exactly why.**
 
-Every evening it checks about 2,700 listed companies, keeps the few whose sales and profits are really
+Every evening it checks about 2,750 listed companies, keeps the few whose sales and profits are really
 growing *and* whose share price agrees, and explains each one with simple charts.
 
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -13,7 +13,7 @@ growing *and* whose share price agrees, and explains each one with simple charts
 [![Data](https://img.shields.io/badge/market%20data-public%20%C2%B7%20no%20keys-2ea44f)](#your-data-and-privacy)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-![The board: growing companies, best first](docs/screenshots/board.png)
+![This month: one stock picked by a tested rule, with an index fund beside it](docs/screenshots/month.png)
 
 </div>
 
@@ -98,7 +98,7 @@ python make_shortcut.py
 Now double-click **Rising Stocks** on your desktop. The app opens in its own window. Closing the window stops it.
 On Mac or Linux, or if you prefer the terminal, run `streamlit run app.py` instead.
 
-**Step 5.** Click **update data** (top right). The first time, the app builds its own database from public
+**Step 5.** Click **Update data** (top right). The first time, the app builds its own database from public
 sources: about 1.5 years of daily prices for every NSE stock and the results of every company that trades enough
 (about 1,500). **This takes around 30 minutes, once.** You can keep using your computer, close the page, or even
 quit: next time it continues from where it stopped. After that, each daily update takes a minute or two.
@@ -118,37 +118,53 @@ same quarter a year earlier, so without them the growth rules can only be tested
 
 ## Your daily routine (10 minutes)
 
-1. **After 7 pm India time** (when NSE publishes the day's prices), click **update data**. Or let Windows do it
+**In a hurry?** Open **This month** once a month and skip the rest. It's made for exactly that.
+
+If you like to follow along:
+
+1. **After 7 pm India time** (when NSE publishes the day's prices), click **Update data**. Or let Windows do it
    for you every weekday evening: schedule `daily_update.bat` in Task Scheduler at 7 pm and tick "run task as soon
    as possible after a scheduled start is missed", so a laptop that was off or asleep catches up when it wakes.
-2. Open **today**: your open positions, anything that hit the exit rule, red-flag news, what changed on the list,
-   and results coming up.
-3. Open **board**: the growing companies, best first.
-4. Click any name you like to open its **stock** page. Read the snapshot, check *how it was ranked*, and look at
-   the growth charts.
-5. If you buy, add the trade in **portfolio** and write down **why** you bought. Each quarter the app checks if
+2. Open **My stocks**: your open positions, anything that hit the exit rule, red-flag news, what changed on the
+   list, and results coming up.
+3. Open **Find stocks → Board**: the growing companies, best first.
+4. See a name you like? Go to **Check a stock** and type its symbol. Read the snapshot, check *How it was ranked*,
+   and look at the growth charts.
+5. If you buy, add the trade in **Portfolio** and write down **why** you bought. Each quarter the app checks if
    that reason still holds.
 
 ---
 
 ## A tour of the app, screen by screen
 
-The top bar shows the date of the data and how many stocks carry each label. The buttons on the right are
-**portfolio**, **settings** and **update data**. Below that are the tabs.
+The app has five places, in a row at the top:
+
+| Place | The question it answers | What's inside |
+|---|---|---|
+| **This month** | I have some money to invest. What did the rule pick? | One stock, an index fund, and why |
+| **My stocks** | Do I need to do anything about what I own? | Today · Watchlist |
+| **Find stocks** | Which companies are growing? | Board · Breakouts · Long-term · Themes |
+| **Check a stock** | Is this one any good? | Stock · Compare · Filings |
+| **Track record** | Does any of this work? | The tests, and a sandbox to try your own rules |
+
+At the top right are **Portfolio** (your trades), **Settings** and **Update data**. Under the logo is the date of the
+prices you're looking at. It works on a phone-sized window too: wide tables slide sideways.
+
+*In every screenshot below, the trades and holdings are made-up examples.*
 
 ### The labels (you'll see these everywhere)
 
 | Label | In simple words | What to do with it |
 |---|---|---|
-| **leader** | Business growing strongly, price near its highs, already up 80–150% in a year | The strongest group in the tests |
-| **emerging** | Growth is speeding up or profit margins are getting wider, and the price has started to agree. Up less than 80% in a year | Earlier stage, similar results in the tests |
-| **wait** | Business is growing but the price hasn't agreed yet | Watch only. The **trigger** is the price it has to close above first |
-| **hot** | Passes everything, but already up more than 150% in a year | Shown on purpose, **not** a buy: about half of these hit the −20% stop in the tests |
-| **broke** | Was on the list yesterday, isn't today | Check why, especially if you own it |
+| **Leader** | Business growing strongly, price near its highs, already up 80–150% in a year | The strongest group in the tests |
+| **Emerging** | Growth is speeding up or profit margins are getting wider, and the price has started to agree. Up less than 80% in a year | Earlier stage, similar results in the tests |
+| **Wait** | Business is growing but the price hasn't agreed yet | Watch only. The **trigger** is the price it has to close above first |
+| **Hot** | Passes everything, but already up more than 150% in a year | Shown on purpose, **not** a buy: about half of these hit the −20% stop in the tests |
+| **Broke** | Was on the list yesterday, isn't today | Check why, especially if you own it |
 
-### this month: one stock, once a month
+### This month: one stock, once a month
 
-![This month: the stock, the index share and what you own](docs/screenshots/month.png)
+![This month: the stock, the index share, the reasons and the track record](docs/screenshots/month.png)
 
 For people who don't want to follow the market every day. Open it once a month:
 
@@ -156,7 +172,7 @@ For people who don't want to follow the market every day. Open it once a month:
   money. It shows how many shares, the cost, the price to sell at, the review date, three plain reasons and the main
   risk. It is chosen on the first scan of the month and doesn't change after that.
 - **The index fund**: the rest of your money. One stock can halve; an index fund holds hundreds. Choose the split under
-  **change my plan** (it starts at half and half).
+  **Change my plan** (it starts at half and half).
 - **No stock this month**: if nothing passes at your price, everything goes to the index fund.
 - **What you own**: only the stocks that hit the exit rule or are due for the six-month review.
 - **How the picks are doing**: every pick is saved and compared with the Nifty 500 over the same days, good or bad.
@@ -164,7 +180,11 @@ For people who don't want to follow the market every day. Open it once a month:
 Stocks on NSE's watch lists, or with a serious recent filing, are skipped, and you can see which ones.
 It shows what a tested rule picked. It isn't advice, and it never places an order: you decide.
 
-### today: what needs your attention
+### My stocks
+
+#### Today: what needs your attention
+
+![Today: open positions, their labels and what changed on the list](docs/screenshots/today.png)
 
 - **Open positions**: each stock you still hold, your profit or loss, how far it is from the −20% stop, the
   6-month review date, and a clear signal: *hold*, *review* or *exit*.
@@ -174,16 +194,25 @@ It shows what a tested rule picked. It isn't advice, and it never places an orde
   the last 14 days. No AI is used for this.
 - **Changes since the last scan**, **results coming up** this week, and **watchlist names near their trigger**.
 
-### board: the whole market, narrowed down
+#### Watchlist
+
+Type the symbols you want to follow. It shows each one's label, price, trigger, how far it has to go, and flags like
+*triggered*, *dropped off* or *ran too far*.
+
+### Find stocks
+
+#### Board: the whole market, narrowed down
+
+![The board: how many stocks carry each label, then the list, best first](docs/screenshots/board.png)
 
 Every company is checked after the market closes and given a label. A funnel shows how about 2,700 companies
 shrink to a list of around 100. Within each label, stocks are sorted by a **steadiness score** (explained
 [below](#step-2-sort-by-steadiness)), so the calmest, best-supported names come first.
 
-Filters: label, industries to hide, a **max price** box (handy for small accounts: about ₹2,500 suits a ₹10,000
-account) and **hide lumpy**, which hides companies whose latest result jumped because of a one-off.
+Filters: label, industries to hide, a **Max price** box (handy for small accounts: about ₹2,500 suits a ₹10,000
+account) and **Hide lumpy**, which hides companies whose latest result jumped because of a one-off.
 
-### breakouts: chart patterns, checked against 20 years of history
+#### Breakouts: chart patterns, checked against 20 years of history
 
 ![Breakouts tab: a box setup with its plan and grade](docs/screenshots/breakouts.png)
 
@@ -217,10 +246,10 @@ Every setup gets:
 - **Targets 1 and 2**: the typical and the good result of past breakouts of the same kind, not a guess.
 - **Reward ÷ risk**: how much you could make compared with how much you could lose.
 
-Pick any stock from **chart a setup** to see the chart with the pattern, trigger, stop and targets drawn on it.
+Pick any stock from **Chart a setup** to see the chart with the pattern, trigger, stop and targets drawn on it.
 Long bases use a monthly chart and can go back up to 16 years:
 
-![A 16-year long base: the ceiling, the stop and the targets](docs/screenshots/longbase.png)
+![A long base on a monthly chart: the ceiling, the stop and the targets](docs/screenshots/longbase.png)
 
 #### Check a tip
 
@@ -236,7 +265,9 @@ the stop loss (SL) and the targets, then shows:
 If there is no chart pattern near the price, it says so: the tip may be based on results, news or the sector
 instead.
 
-### long-term: for money you'll leave alone for 4–5 years
+#### Long-term: for money you'll leave alone for 4–5 years
+
+![Long-term: the tested groups and today's stocks in each](docs/screenshots/longterm.png)
 
 The rest of Rising looks about six months ahead. This tab is for long-term money, like a small amount put in every
 month and left for years. It answers one question honestly: **what, known on the day you buy, came before a stock
@@ -265,7 +296,7 @@ What it found, in plain words:
 
 The tab has four views. It opens on the list:
 
-- **list**: like the board, but for long-term money. Every stock is placed in the best tested group it belongs to,
+- **List**: like the board, but for long-term money. Every stock is placed in the best tested group it belongs to,
   in order of past odds (± = compared with stocks bought the same day):
 
   | Group | What it means | Doubled in 5 yrs | Lost money | 5 such stocks: lost money |
@@ -292,23 +323,32 @@ The tab has four views. It opens on the list:
   mostly by losing less: fewer losses and fewer 50% crashes. In a simulation of ₹1,000 a month from Oct 2017 to Sep 2022,
   spread over 5 stocks a month, every tested group beat random picks (₹60,000 became about ₹2.6 lakh vs ₹2.1 lakh),
   though plain "cheap" ended slightly ahead in that rally. It's a list of groups with better past odds, not a buy list.
-- **what the test found**: the chart and tables above, with every check's result.
-- **check a stock**: six yes/no questions anyone can read (Is it selling more every year? Is the profit real cash?)
+- **What the test found**: the chart and tables above, with every check's result.
+- **Check a stock**: six yes/no questions anyone can read (Is it selling more every year? Is the profit real cash?)
   with the actual numbers, whether it made a profit in its latest year, where its price sits among today's stocks
   (cheap, middle or expensive), and how past stocks in the same group did.
-- **my long-term stocks**: your open positions through the same lens, and how spread out your money is.
+- **My long-term stocks**: your open positions through the same lens, and how spread out your money is.
 
 Be careful with these numbers: only companies still listed today are in the data (ones that went bust are missing,
 which flatters the "cheap" result), and 2017–2026 was a period that favoured cheap and smaller companies.
 
 **Setup (once):** the scores need each company's yearly results from Screener.in. Run this once (about an hour; if it
-stops, run it again and it continues). After that, every **update data** keeps the scores current.
+stops, run it again and it continues). After that, every **Update data** keeps the scores current.
 
 ```bash
 python longterm.py fetch
 ```
 
-### stock: one company, fully explained
+#### Themes: which industries are hot
+
+A map of industries sized by how many growing companies they have, coloured by how their prices moved in the last
+3 months. Click a box to zoom in. Many growing companies in one industry usually means real demand behind it.
+
+### Check a stock
+
+#### Stock: one company, fully explained
+
+Type any NSE symbol, on the list or not.
 
 ![Company snapshot: what the company does and five verdict meters](docs/screenshots/stock.png)
 
@@ -352,33 +392,33 @@ Below them:
 - Sales and profit with growth printed on every bar, margins against their 3-year range, cash flow and debt.
 - **AI brief** (optional): a plain-English explanation of these charts. See [Optional extras](#optional-extras).
 
-### compare, themes, filings, watchlist and scoreboard
+#### Compare: two or three stocks side by side
 
 ![Compare up to three stocks on one chart](docs/screenshots/compare.png)
 
-- **compare**: two or three stocks on one growth and quality chart, a side-by-side table, and a race of their
-  quarterly sales.
-- **themes**: a map of industries sized by how many growing companies they have, coloured by how their prices
-  moved in the last 3 months. Many growing companies in one industry usually means real demand behind it.
-- **filings**: important company announcements from the last few days (new capacity, big orders, results,
-  investor presentations), for names on the board only or for every company.
-- **watchlist**: type the symbols you want to follow. It shows each one's label, price, trigger, how far it has to
-  go, and flags like *triggered*, *dropped off* or *ran too far*.
-- **scoreboard**: how each label did in the past compared with every other stock, and the live track record.
+One growth and quality chart, a side-by-side table, and a race of their quarterly sales and margins.
 
-![Scoreboard and rules sandbox](docs/screenshots/scoreboard.png)
+#### Filings: what companies just announced
 
-The **rules sandbox** on the scoreboard has a slider for every limit. Move one, and both today's list and the
+Important company announcements from the last few days (new capacity, big orders, results, investor presentations),
+for names on the board only or for every company.
+
+### Track record: does it work?
+
+![Track record: how each label did, and the rules sandbox](docs/screenshots/scoreboard.png)
+
+How each label did in the past compared with every other stock, season by season, and a live record of every name since
+the day it first appeared on the board, good or bad.
+
+The **rules sandbox** on this page has a slider for every limit. Move one, and both today's list and the
 3-year test re-run straight away: which stocks join or leave, how each label would have done, and a warning when
 too few stocks are left to trust the result. Nothing is saved, so play freely.
 
-### portfolio: your own trading record, measured
+### Portfolio: your own trading record, measured
 
 ![Portfolio: positions and what your trades say (example data)](docs/screenshots/portfolio.png)
 
-*(The screenshot uses made-up example trades.)*
-
-Click **portfolio** (top right). Add buys and sells by hand, or import your broker's **tradebook** (Zerodha
+Click **Portfolio** (top right). Add buys and sells by hand, or import your broker's **tradebook** (Zerodha
 xlsx/csv, or any csv with symbol, date, side, quantity and price). Importing the same file twice never creates
 duplicates. Your positions are worked out from this list of trades, so a stock you sold disappears from your
 positions by itself. Bonus shares and splits are applied automatically from NSE's records, so a 3:2 bonus does
@@ -396,9 +436,9 @@ Instead of copying your broker's profit-and-loss screen, it answers the question
 - **Risk right now**: how much you would lose if every stop were hit, and how big your largest position is.
 
 Want a stock kept out of the portfolio (for example shares you got in an IPO quota)? Add it to the
-"keep out of the portfolio" box. Your trades stay in the `data/` folder on your computer and are never uploaded.
+"Keep out of the portfolio" box. Your trades stay in the `data/` folder on your computer and are never uploaded.
 
-### settings
+### Settings
 
 Choose an AI provider and paste your own key (optional, see below). Market data never needs a key.
 
@@ -436,7 +476,7 @@ part compares the stock with the others on the list:
 | **Buying to keep** | Delivery % going up: more shares bought to hold, not just traded within the day |
 | **Margins widening** | The company keeps more profit from each rupee of sales than a year ago |
 
-All the limits live in one place in the code (`rising.RULES`). The scan, the tests, the "how it was ranked" panel
+All the limits live in one place in the code (`rising.RULES`). The scan, the tests, the "How it was ranked" panel
 and the sandbox all read from it, so what you see can never be different from what actually decides a label.
 
 ---
@@ -466,7 +506,8 @@ the recovery. Prices are adjusted for splits and bonuses, and one-day bad prices
 | wait | +3.8% | 58% |
 | every other profitable, liquid stock | +1.5% | 52% |
 
-*"Middle result" (the median) means half did better and half did worse. It isn't pulled up by one lucky stock.*
+*"Middle result" (the median) means half did better and half did worse, so one lucky stock can't pull it up. Each number
+is the average of 12 results seasons; single seasons ranged from strong gains to losses (see **Track record**).*
 
 **Does the sorting help? The top 15 growing companies each month, compared with the average stock:**
 
@@ -489,7 +530,7 @@ Ideas that were tested and **not used** because they didn't clearly hold up: rem
 "calm price only" filter, stricter or looser growth limits, a cheap P/E or P/S test, switching rules depending on the
 overall market, and adding price momentum to the steadiness score (it helped in some periods and hurt in others).
 
-**And one stock a month?** The *this month* tab was replayed with ₹500 a month from June 2023 to December 2026, costs
+**And one stock a month?** The *This month* tab was replayed with ₹500 a month from June 2023 to December 2026, costs
 included, tax not. "Middle" and "unlucky" come from 150 imaginary investors who each took one of the top five every month:
 
 | What they bought | Middle investor, a year | Unlucky 1 in 10 |
@@ -583,8 +624,8 @@ at the same six-month horizon.
 
 ### AI brief
 
-Market data never needs a key. If you'd like plain-English explanations, open **settings**, pick a provider
-(**Gemini, Anthropic, OpenAI, Groq or OpenRouter**), paste your own key and press **test**. The model can be typed
+Market data never needs a key. If you'd like plain-English explanations, open **Settings**, pick a provider
+(**Gemini, Anthropic, OpenAI, Groq or OpenRouter**), paste your own key and press **Test**. The model can be typed
 with or without the provider in front (`gemini-3.5-flash` or `gemini/gemini-3.5-flash`); the app adds it.
 
 - The brief reads the company's NSE filings, red-flag announcements, recent news and the app's own numbers, then
@@ -621,14 +662,14 @@ NSE publishes the day's prices in the evening, usually after 7 pm India time. On
 nothing new.
 
 **My computer crashed (or I closed the app) during an update.**
-Nothing is lost. Click **update data** again and it continues from where it stopped.
+Nothing is lost. Click **Update data** again and it continues from where it stopped.
 
 **The first update is slow.**
 It's downloading years of data one request at a time, to be polite to the websites. It's a one-time wait.
 
 **A stock I know is missing from the board.**
-Open it on the **stock** page. If it wasn't checked, the page shows which entry condition it failed (for example
-too little trading, or a loss last quarter). If it was checked, *how it was ranked* shows which check it failed.
+Type it under **Check a stock**. If it wasn't checked, the page shows which entry condition it failed (for example
+too little trading, or a loss last quarter). If it was checked, *How it was ranked* shows which check it failed.
 
 **A stock fell 50% overnight on my chart.**
 That's usually a split or bonus. The app adjusts for these automatically. If you still see one, run the update
@@ -696,7 +737,7 @@ flowchart TD
 | File | What it does |
 |---|---|
 | `app.py` | The Streamlit screens |
-| `rising.py` | Rules, labels, the "how it was ranked" explainer, daily update and scan, scoreboard backtest, exit rule |
+| `rising.py` | Rules, labels, the "How it was ranked" explainer, daily update and scan, scoreboard backtest, exit rule |
 | `monthly.py` | The one-stock-a-month pick, your plan, and the record against the Nifty 500 |
 | `growth_screen.py` | Loads the database; point-in-time growth, trend, volatility and accumulation measures |
 | `data_sync.py` | Builds and updates the database from NSE; split adjustment, ISIN-change merging, price checks against NSE, history backfill, actual result filing dates, delisted companies for the tests |
@@ -746,7 +787,7 @@ python data_sync.py delisted
 python test_rules.py
 ```
 
-`research.py` builds the month-by-month data (35 entry dates, about 30 possible signals, the next six months'
+`research.py` builds the month-by-month data (37 entry dates, about 30 possible signals, the next six months'
 return and worst fall for every stock), then compares rule sets and sorting methods across three separate
 periods. The breakout grades come from a separate 20-year study of 109,730 breakouts; its results are saved in
 `breakout_evidence.json`.
