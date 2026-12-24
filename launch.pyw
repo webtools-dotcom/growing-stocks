@@ -52,7 +52,9 @@ def app_browser():
 
 
 def main():
-    port = free_port()
+    # after an app update (updater.py): same port, and the window that is already open reconnects by itself
+    again = int(sys.argv[2]) if sys.argv[1:2] == ["--port"] else None
+    port = again or free_port()
     python = sys.executable.replace("pythonw.exe", "python.exe")  # pythonw has no stdout for streamlit
     log = open(HERE / "data" / "app.log", "w", encoding="utf-8") if (HERE / "data").exists() else subprocess.DEVNULL
     server = subprocess.Popen([python, "-m", "streamlit", "run", str(HERE / "app.py"), "--server.headless", "true",
@@ -68,7 +70,9 @@ def main():
             raise SystemExit("server failed to start — see data/app.log")
         time.sleep(.5)
     browser = app_browser()
-    if browser:
+    if again:
+        pass
+    elif browser:
         PROFILE.mkdir(parents=True, exist_ok=True)
         subprocess.Popen([browser, f"--app={url}", f"--user-data-dir={PROFILE}", "--window-size=1440,960",
                           "--no-first-run", "--no-default-browser-check"])

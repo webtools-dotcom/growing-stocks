@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 import duckdb
 import numpy as np
@@ -19,6 +20,7 @@ import brief  # filings-grounded LLM brief
 import tips  # reads a pasted stock tip
 import fundamentals  # full financials + growth checklist
 import portfolio as pf  # trade ledger, positions, round trips, costs
+import updater  # new app versions
 import rising  # exit rule + alert logic (shared with backtests)
 import settings  # API keys in the OS keychain
 from config import DATA, HERE, open_db
@@ -87,7 +89,7 @@ label p {{ font-size: .85rem !important; }}
 .note {{ color: var(--dim); font-size: .88rem; line-height: 1.6; margin: .5rem 0; }}
 .panel {{ background: var(--soft); border-radius: 12px; padding: 1rem 1.25rem; margin: .6rem 0; font-size: .95rem; line-height: 1.7; }}
 .flag {{ background: #fbe3de; color: #5c1a0d; border-radius: 10px; padding: .8rem 1.1rem; margin: .8rem 0; font-size: .95rem; }}
-.flag.warn {{ background: #fdf0dc; color: #573000; }} .flag .dim {{ color: inherit; }}
+.flag.warn {{ background: #fdf0dc; color: #573000; }} .flag.ok {{ background: #e6f5c8; color: #00463c; }} .flag .dim {{ color: inherit; }}
 .kv {{ display: flex; flex-wrap: wrap; gap: .8rem 2.4rem; margin: .8rem 0 1.2rem; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }}
 .kv > div > span:first-child {{ display: block; color: var(--dim); font-size: .85rem; font-weight: 400; }}
 /* a stock's name and price */
@@ -620,7 +622,6 @@ def run_update():
     box refreshes itself (update_progress) while the rest of the app stays usable, and reloading or closing the page
     can't break the update."""
     if not rising.update_running():
-        import time
         with open(UPDATE_LOG, "w", encoding="utf-8") as log:
             p = subprocess.Popen([sys.executable, str(HERE / "rising.py"), "update"], cwd=HERE, stdout=log, stderr=subprocess.STDOUT,
                                  env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"},
@@ -648,6 +649,7 @@ def update_progress():
 
 @st.dialog("Settings", width="large")
 def settings_dialog():
+    show(f'<div class="meta">Rising version {updater.VERSION}</div>')
     show('<div class="meta">market data needs no key. an AI key is optional — it only powers the filing briefs.</div>')
     cur = settings.load()
     names = list(settings.PROVIDERS)
@@ -681,6 +683,59 @@ def settings_dialog():
         st.rerun()
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def new_version():
+    return updater.latest()
+
+
+# the page can't hear from the server while the server is being replaced, so the browser waits and reloads by itself
+# (streamlit cleans this html first: the script must not come first, and must not contain anything that looks like a tag)
+WAIT_JS = """<span></span><script>(() => {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:9999999;background:#fff;display:flex;align-items:center;justify-content:center;'
+    + 'text-align:center;padding:2rem;font:400 1.05rem/1.6 Inter,sans-serif;color:#5b6660';
+  box.setAttribute('role', 'status');
+  const inner = document.createElement('div'), head = document.createElement('div'), msg = document.createElement('div');
+  head.style.cssText = 'font-size:1.6rem;font-weight:700;color:#00463c';
+  head.textContent = 'Updating Rising';
+  msg.textContent = 'This can take a few minutes. Keep this window open: the app comes back by itself.';
+  inner.append(head, msg);
+  box.append(inner);
+  document.body.append(box);
+  const t0 = Date.now(); let down = false;
+  const tick = async () => {
+    let up = false;
+    try { up = (await fetch('/_stcore/health', {cache: 'no-store'})).ok } catch (e) {}
+    if (!up) down = true;
+    if (up && (down || Date.now() - t0 > 60000)) return location.reload();
+    if (Date.now() - t0 > 900000) msg.textContent =
+      'This is taking longer than it should. Close this window and open Rising again. Your data is safe.';
+    setTimeout(tick, 1000);
+  };
+  setTimeout(tick, 1000);
+})()</script>"""
+
+
+@st.dialog("A new version is ready", width="large")
+def version_dialog(v):
+    show(f'<div class="meta">you have {updater.VERSION} · the new one is <b>{esc(v["tag"].lstrip("v"))}</b>. your trades, notes, watchlist and '
+         'prices stay as they are, and a copy of them is saved first. if anything goes wrong, the version you have now is put back.</div>')
+    with st.container(height=320):
+        st.markdown(v["notes"] or "No notes for this version.")
+    busy = rising.update_running()
+    if busy:
+        show('<div class="flag warn">a data update is running. wait for it to finish, then update the app.</div>')
+    if st.button("Update now", type="primary", disabled=busy, width="stretch"):
+        try:
+            with st.spinner("getting the new version…"):
+                job = updater.prepare(v["tag"])
+        except updater.UpdateError as e:
+            st.error(f"not updated, nothing was changed: {e}")
+        else:
+            updater.start(job, st.get_option("server.port"))
+            st.html(WAIT_JS, unsafe_allow_javascript=True)
+
+
 head = st.container(horizontal=True, vertical_alignment="center", key="head")
 left = head.container()
 in_pf = st.session_state.get("view") == "portfolio"
@@ -689,6 +744,16 @@ if head.button("← Back" if in_pf else "portfolio"):
     st.rerun()
 if head.button("settings"):
     settings_dialog()
+if (nv := new_version()) and head.button(f"Update to {nv['tag'].lstrip('v')}", key="newver", icon=":material/system_update_alt:"):
+    version_dialog(nv)
+# what the last app update did, for its first 10 minutes (the page may reload more than once while the app comes back)
+done = read_json(updater.RESULT)
+if done and time.time() - updater.RESULT.stat().st_mtime < 600:
+    if done["ok"]:
+        show(f'<div class="flag ok">updated to version {esc(done["tag"].lstrip("v"))}. your data is as you left it.</div>')
+    else:
+        show(f'<div class="flag"><b>the update to {esc(done["tag"].lstrip("v"))} didn\'t work, so you still have the version you had.</b><br>'
+             f'<span class="dim">{esc(done["error"])}</span></div>')
 if b.empty:
     show(f'<div class="brand">{LOGO}Rising</div>', left)
     if head.button("update data", type="primary"):

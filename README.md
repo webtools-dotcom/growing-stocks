@@ -30,15 +30,16 @@ growing *and* whose share price agrees, and explains each one with simple charts
 2. [Install and first run](#install-and-first-run)
 3. [Your daily routine (10 minutes)](#your-daily-routine-10-minutes)
 4. [A tour of the app, screen by screen](#a-tour-of-the-app-screen-by-screen)
-5. [How a stock gets picked](#how-a-stock-gets-picked)
-6. [Does it actually work? The proof](#does-it-actually-work-the-proof)
-7. [When to sell: the exit rule](#when-to-sell-the-exit-rule)
-8. [Words used in the app](#words-used-in-the-app)
-9. [Your data and privacy](#your-data-and-privacy)
-10. [Optional extras](#optional-extras)
-11. [Common questions and problems](#common-questions-and-problems)
-12. [Honest limits](#honest-limits)
-13. [For developers](#for-developers)
+5. [Updating the app](#updating-the-app)
+6. [How a stock gets picked](#how-a-stock-gets-picked)
+7. [Does it actually work? The proof](#does-it-actually-work-the-proof)
+8. [When to sell: the exit rule](#when-to-sell-the-exit-rule)
+9. [Words used in the app](#words-used-in-the-app)
+10. [Your data and privacy](#your-data-and-privacy)
+11. [Optional extras](#optional-extras)
+12. [Common questions and problems](#common-questions-and-problems)
+13. [Honest limits](#honest-limits)
+14. [For developers](#for-developers)
 
 ---
 
@@ -440,7 +441,28 @@ Want a stock kept out of the portfolio (for example shares you got in an IPO quo
 
 ### Settings
 
-Choose an AI provider and paste your own key (optional, see below). Market data never needs a key.
+Choose an AI provider and paste your own key (optional, see below). Market data never needs a key. It also shows which
+version of the app you have.
+
+---
+
+## Updating the app
+
+When a new version is published, an **Update to …** button appears at the top right (**Update data** is something else: it
+refreshes prices and results). Click it to read what's new, then click **Update now**. The app closes, updates and opens
+again by itself. It takes a few minutes, mostly for checking the new version starts on your computer.
+
+- **Your data stays as it is.** Updates only replace the app's own files, never the `data/` folder or `.env`. A copy of your
+  trades, notes, watchlist, plan and track record is saved in `data/backups/` first, just in case.
+- **If anything goes wrong, the version you had is put back**, and the app tells you why.
+- It works whether you used `git clone` or downloaded the ZIP. If you changed the app's own files in a git copy, it stops
+  and tells you instead of overwriting them. In a ZIP copy, the replaced files are kept in `data/backups/`.
+- Close other Rising windows first.
+
+**Coming from version 1.1.0 or older?** Those don't have the button, so update by hand once. Close the app, then in its folder run
+`git pull` and `python -m pip install -r requirements.txt`. If you used the ZIP: download the new one, unzip it to a new
+folder, copy your old `data` folder into it (and `.env`, if you have one), run the second command there, then
+`python make_shortcut.py` so the desktop shortcut opens the new folder.
 
 ---
 
@@ -614,6 +636,7 @@ at the same six-month horizon.
   sent anywhere.
 - Public websites are read politely: one request at a time, with pauses. Please respect each site's terms; this
   is for personal research.
+- About once an hour while it's open, the app asks GitHub for the number of the newest version. Nothing about you is sent.
 - The app only opens on your own computer (`localhost`). Other devices on your Wi-Fi can't see it.
 - Files are saved safely (written to a temporary file first, then swapped in), so a power cut in the middle of an
   update can't corrupt them.
@@ -754,6 +777,7 @@ flowchart TD
 | `research.py` | The 3-year study behind the labels and the steadiness score |
 | `exit_backtest.py` | The exit-rule test |
 | `test_rules.py` | Self-checks for the rules, the explainer, price adjustment, the freshness banner, update tracking and the long-history join |
+| `updater.py` | One-click app updates: finds a newer release, backs up, installs, checks it starts, or puts the old version back |
 | `config.py` / `safeio.py` / `settings.py` | Paths and database access, crash-safe file writing, AI provider and key storage |
 | `launch.pyw` / `make_shortcut.py` / `daily_update.bat` | App window, desktop shortcut, scheduled update |
 
@@ -791,6 +815,14 @@ python test_rules.py
 return and worst fall for every stock), then compares rule sets and sorting methods across three separate
 periods. The breakout grades come from a separate 20-year study of 109,730 breakouts; its results are saved in
 `breakout_evidence.json`.
+
+### Releasing a new version
+
+1. Set `VERSION` in `updater.py` to the new number and commit it.
+2. Run `python test_rules.py` and `python test_updater.py`.
+3. Push, then publish a GitHub release tagged `v` + that number, for example `v1.4.0`.
+
+The button shows up in everyone's app within about an hour of publishing. Drafts and pre-releases never show it.
 
 ### Contributing
 
