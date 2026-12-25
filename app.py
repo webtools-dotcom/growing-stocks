@@ -791,7 +791,7 @@ def version_dialog(v):
 head = st.container(horizontal=True, vertical_alignment="center", key="head")
 left = head.container()
 in_pf = st.session_state.get("view") == "portfolio"
-if head.button("← Back" if in_pf else "portfolio"):
+if head.button("← back" if in_pf else "portfolio"):
     st.session_state["view"] = "terminal" if in_pf else "portfolio"
     st.rerun()
 if head.button("settings"):
@@ -868,8 +868,8 @@ def trade_insights(t, o, open_value):
         out.append(("up" if t.pnl.sum() > 0 else "down",
                     f"{len(w)} of {len(t)} trades won · average win {w.ret.mean():+.1%} vs loss {l_.ret.mean():+.1%}"
                     if len(w) and len(l_) else f"{len(w)} of {len(t)} trades won",
-                    (f"each win is {pay:.1f}× the size of each loss" if pay else "")
-                    + f" · {rs(t.pnl.sum() / len(t))} per trade on average"))
+                    (f"each win is {pay:.1f}× the size of each loss · " if pay else "")
+                    + f"{rs(t.pnl.sum() / len(t))} per trade on average"))
         g = t.groupby("group").agg(n=("ret", "size"), r=("ret", "mean"), pnl=("pnl", "sum"))
         if "system pick" in g.index and len(g) > 1:
             sp, rest = g.loc["system pick"], g.drop("system pick")

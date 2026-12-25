@@ -381,12 +381,13 @@ Under every chart and table come the same two things: **what it says** about thi
 line worth remembering. Once you know them, fold them all with **Settings** → *explain every section in plain words*.
 The number of good answers is for learning. It was never tested as a way to pick stocks.
 
+![A price chart, and under it what it says and how to read it](docs/screenshots/price.png)
 
 #### Stock: one company, fully explained
 
 Type any NSE symbol, on the list or not.
 
-![Company snapshot: what the company does and five verdict meters](docs/screenshots/stock.png)
+![A stock page: the short summary, the nine questions and the company snapshot](docs/screenshots/stock.png)
 
 - **Company snapshot**: what the company actually does, in plain words, and five meters from *Best* to
   *Critical*: business, sector outlook, war and oil risk, things to check before buying, and overall. Each one
@@ -482,6 +483,8 @@ version of the app you have.
 ---
 
 ## On your phone
+
+![The phone app: this month, a stock in plain words, its price chart, and the lessons](docs/screenshots/phone.png)
 
 The same app, made for a small screen: the same five places, the same labels, the same numbers and the same explanations
 under every section. Any word with a dotted line under it can be tapped to learn what it means. **learn** has short
