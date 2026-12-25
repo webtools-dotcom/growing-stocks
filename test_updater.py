@@ -90,10 +90,13 @@ def refused(tag, words):
 for kind in ("zip", "git"):
     for tag, app, ok in (("v1.1.0", "two", True), ("v1.2.0", "one", False)):
         here = install(kind)
+        (here / "__pycache__").mkdir()
+        (here / "__pycache__" / "app.old.pyc").write_text("compiled from the version before")
         job = u.prepare(tag)
         assert (here / "app.py").read_text() == "one", "prepare must not change the app"
         res = u.apply(job)
         assert res["ok"] == ok and (here / "app.py").read_text() == app, (kind, tag, res)
+        assert not (here / "__pycache__").exists(), "python could load the old version from it"
         assert (here / "data" / "trades.csv").read_text() == "my trades" and (here / ".env").read_text() == "my key"
         assert (Path(job["backup"]) / "data" / "trades.csv").read_text() == "my trades"
         if kind == "git":

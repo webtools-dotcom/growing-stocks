@@ -160,6 +160,11 @@ def _copy(root, to):
         os.replace(tmp, dst)
 
 
+def _forget_compiled():
+    """Python reuses its compiled copy of a file when size and time (in seconds) match, so it could load the old version."""
+    shutil.rmtree(HERE / "__pycache__", ignore_errors=True)
+
+
 def _swap(job):
     """Put the new code in place."""
     if job["kind"] == "git":
@@ -209,6 +214,7 @@ def apply(job):
         print("putting the new version in place")
         swapped = True
         _swap(job)
+        _forget_compiled()
         _check(job["tag"])
         return dict(ok=True, tag=job["tag"], error="")
     except Exception as e:  # whatever went wrong, the user must get a working app back
@@ -217,6 +223,7 @@ def apply(job):
         if swapped:
             try:
                 _undo(job)
+                _forget_compiled()
             except Exception as e2:
                 err += f" · the old version couldn't be put back by itself ({str(e2)[:150]}); your data is safe in {job['backup']}"
         return dict(ok=False, tag=job["tag"], error=err)
