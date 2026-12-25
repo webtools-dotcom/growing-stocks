@@ -4,23 +4,21 @@ from html import escape as _esc
 import pandas as pd
 import plotly.graph_objects as go
 
-C = dict(bg="#ffffff", soft="#f3f6f4", line="#dde4e0", grid="#edf1ef", text="#10201b", dim="#586761", brand="#00463c", lime="#e6f5c8",
-         green="#0b7a4b", amber="#a85a00", red="#bf3a22", blue="#2a5f96", muted="#c3cec8")
-# chart fills; text labels use the .pill classes in app.py, which are darker
-STATUS_C = {"LEADER": C["brand"], "EMERGING": "#3fae7d", "WAIT": "#5b8fc7", "HOT": "#e08a2e", "BROKE": "#cf4a32"}
-FONT = "Inter, sans-serif"
-HOVER = dict(bgcolor="#ffffff", bordercolor=C["line"], font=dict(family=FONT, size=13, color=C["text"]))
+C = dict(bg="#000000", soft="#11120e", line="#2a2b24", grid="#1a1b16", text="#d6d3c4", dim="#8d8a7c", brand="#d9a54b", green="#93b874",
+         amber="#d9a54b", red="#cf7462", blue="#7d9db6", muted="#3b3d34")
+STATUS_C = {"LEADER": C["amber"], "EMERGING": C["green"], "WAIT": C["blue"], "HOT": "#d4805a", "BROKE": C["red"]}
+FONT = "JetBrains Mono, monospace"
+HOVER = dict(bgcolor=C["soft"], bordercolor=C["line"], font=dict(family=FONT, size=11, color=C["text"]))
 PLOT = {"displayModeBar": False, "scrollZoom": False}
 
 
 def chart_layout(fig, h=320):
     fig.update_layout(height=h, margin=dict(l=0, r=0, t=24, b=0), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                      font=dict(family=FONT, size=13, color=C["dim"]), hovermode="x unified", dragmode=False,
+                      font=dict(family=FONT, size=11, color=C["dim"]), hovermode="x unified", dragmode=False,
                       hoverlabel=HOVER,
                       legend=dict(orientation="h", y=1.08, x=0, font=dict(size=12)), showlegend=True)
     fig.update_xaxes(showgrid=False, linecolor=C["line"], fixedrange=True)
     fig.update_yaxes(gridcolor=C["grid"], zeroline=False, fixedrange=True)
-    fig.for_each_trace(lambda t: t.update(name=t.name[:1].upper() + t.name[1:]) if t.name else None)
     return fig
 
 
@@ -34,17 +32,17 @@ def trap_radar(scores, h=330):
     vals = [s for _, s, _ in scores] + [scores[0][1]]
     worst = min(s for _, s, _ in scores)
     fig = go.Figure([
-        go.Scatterpolar(r=[100] * len(axes), theta=axes, fill="toself", fillcolor="rgba(88,103,97,.05)",
+        go.Scatterpolar(r=[100] * len(axes), theta=axes, fill="toself", fillcolor="rgba(141,138,124,.06)",
                         line=dict(color=C["line"], width=1), hoverinfo="skip", showlegend=False),
-        go.Scatterpolar(r=vals, theta=axes, fill="toself", fillcolor="rgba(11,122,75,.14)" if worst >= 40 else "rgba(191,58,34,.12)",
+        go.Scatterpolar(r=vals, theta=axes, fill="toself", fillcolor="rgba(147,184,116,.16)" if worst >= 40 else "rgba(207,116,98,.16)",
                         line=dict(color=score_color(worst), width=1.6), marker=dict(size=7, color=[score_color(v) for v in vals]),
                         customdata=[d for *_, d in scores] + [scores[0][2]],
                         hovertemplate="<b>%{theta}</b>  %{r}/100<br>%{customdata}<extra></extra>", showlegend=False)])
     fig.update_layout(height=h, margin=dict(l=40, r=40, t=20, b=20), paper_bgcolor="rgba(0,0,0,0)",
-                      font=dict(family=FONT, size=12, color=C["dim"]), dragmode=False,
+                      font=dict(family=FONT, size=11, color=C["dim"]), dragmode=False,
                       hoverlabel=HOVER,
                       polar=dict(bgcolor="rgba(0,0,0,0)", radialaxis=dict(range=[0, 100], showticklabels=False, gridcolor=C["line"], linecolor=C["line"]),
-                                 angularaxis=dict(gridcolor=C["line"], linecolor=C["line"], tickfont=dict(size=12, color=C["text"]))))
+                                 angularaxis=dict(gridcolor=C["line"], linecolor=C["line"], tickfont=dict(size=11, color=C["text"]))))
     return fig
 
 
@@ -55,7 +53,7 @@ def capacity_waterfall(b, h=300):
         measure=["absolute", "relative", "total"], y=[b["ttm_sales"], b["potential_add"], 0],
         text=[f"₹{b['ttm_sales']:,.0f} Cr", f"+₹{b['potential_add']:,.0f} Cr ({b['potential_pct']:+.0%})",
               f"₹{b['ttm_sales'] + b['potential_add']:,.0f} Cr"], textposition="outside",
-        textfont=dict(color=C["text"], size=13),
+        textfont=dict(color=C["text"], size=11),
         increasing=dict(marker=dict(color=STATUS_C["HOT"])), totals=dict(marker=dict(color=C["green"])),
         decreasing=dict(marker=dict(color=C["red"])), connector=dict(line=dict(color=C["line"], dash="dot")),
         hovertemplate="%{x}: ₹%{y:,.0f} Cr<extra></extra>"))
@@ -69,7 +67,7 @@ def order_gauge(book_cr, ttm_sales, h=230):
     years = book_cr / ttm_sales if ttm_sales else 0
     fig = go.Figure(go.Indicator(
         mode="gauge+number", value=years, number=dict(suffix=" yrs", valueformat=".1f", font=dict(color=C["text"], size=30)),
-        gauge=dict(axis=dict(range=[0, max(3, years * 1.2)], tickcolor=C["dim"], tickfont=dict(size=13)),
+        gauge=dict(axis=dict(range=[0, max(3, years * 1.2)], tickcolor=C["dim"], tickfont=dict(size=11)),
                    bar=dict(color=C["green"] if years >= 1 else C["amber"], thickness=.3), bgcolor="rgba(0,0,0,0)",
                    borderwidth=0, steps=[dict(range=[0, 1], color=C["line"]), dict(range=[1, max(3, years * 1.2)], color=C["soft"])])))
     fig.update_layout(height=h, margin=dict(l=20, r=20, t=30, b=0), paper_bgcolor="rgba(0,0,0,0)", font=dict(family=FONT, color=C["dim"]))
@@ -91,7 +89,7 @@ def margin_band_chart(df, h=260):
     x = list(df.index)
     fig = go.Figure([
         go.Scatter(x=x, y=df.hi, mode="lines", line=dict(width=0), hoverinfo="skip", showlegend=False),
-        go.Scatter(x=x, y=df.lo, mode="lines", line=dict(width=0), fill="tonexty", fillcolor="rgba(88,103,97,.13)",
+        go.Scatter(x=x, y=df.lo, mode="lines", line=dict(width=0), fill="tonexty", fillcolor="rgba(141,138,124,.18)",
                    name="its usual range (prior 3 yrs)", hoverinfo="skip"),
         go.Scatter(x=x, y=df.opm, mode="lines+markers", name="operating margin", line=dict(color=C["brand"], width=1.6),
                    marker=dict(size=6, color=[C["green"] if (pd.notna(h_) and v > h_) else C["red"] if (pd.notna(l_) and v < l_) else C["brand"]
@@ -115,7 +113,7 @@ def pe_chart(pe, h=260):
                    textfont=dict(color=C["text"]), showlegend=False, hoverinfo="skip")])
     fig.add_hline(y=med, line=dict(color=C["dim"], dash="dot", width=1), annotation_text=f"its usual P/E {med:.0f}",
                   annotation_position="bottom left", annotation_bgcolor=C["bg"],  # readable over the line
-                  annotation_font=dict(color=C["text"], size=12))
+                  annotation_font=dict(color=C["text"], size=11))
     fig = chart_layout(fig, h).update_layout(showlegend=False, margin=dict(l=0, r=40, t=24, b=0))
     hi = pe.quantile(.98)
     fig.update_yaxes(range=[0, max(hi, now) * 1.1])
@@ -144,7 +142,7 @@ def themes_treemap(b, h=520):
         labels=list(d.label) + list(d.industry.unique()) + ["All"],
         parents=list(d.industry) + ["All"] * d.industry.nunique() + [""],
         values=list(d.w) + [0] * (d.industry.nunique() + 1),
-        marker=dict(colors=list(d.ret3m) + [0] * (d.industry.nunique() + 1), colorscale=[[0, "#efb3a5"], [.5, C["soft"]], [1, "#84cba6"]],
+        marker=dict(colors=list(d.ret3m) + [0] * (d.industry.nunique() + 1), colorscale=[[0, "#7a3a2e"], [.5, C["soft"]], [1, "#4f6e3a"]],
                     cmid=0, line=dict(color=C["bg"], width=1), showscale=False),
         customdata=list(zip(d.symbol, d.ret3m.round(0), (d.sales_yoy * 100).round(0))) + [("", None, None)] * (d.industry.nunique() + 1),
         hovertemplate="<b>%{label}</b><br>3m %{customdata[1]:+}% · sales %{customdata[2]:+}% yoy<extra></extra>",
@@ -177,10 +175,10 @@ def compare_radar(metrics, h=380):
         fig.add_trace(go.Scatterpolar(r=vals, theta=axes, name=sym, fill="toself", line=dict(color=col, width=1.6),
                                       opacity=.85, hovertemplate=f"<b>{sym}</b> %{{theta}}: %{{r:.0f}}/100<extra></extra>"))
     fig.update_layout(height=h, margin=dict(l=40, r=40, t=30, b=40), paper_bgcolor="rgba(0,0,0,0)", dragmode=False,
-                      font=dict(family=FONT, size=12, color=C["dim"]),
+                      font=dict(family=FONT, size=11, color=C["dim"]),
                       legend=dict(orientation="h", y=-.08, x=.5, xanchor="center", yanchor="top"),  # top legend hit the "margin" label
                       polar=dict(bgcolor="rgba(0,0,0,0)", radialaxis=dict(range=[0, 100], showticklabels=False, gridcolor=C["line"]),
-                                 angularaxis=dict(gridcolor=C["line"], tickfont=dict(size=12, color=C["text"]))))
+                                 angularaxis=dict(gridcolor=C["line"], tickfont=dict(size=11, color=C["text"]))))
     return fig
 
 
@@ -245,12 +243,12 @@ def gate_path_html(e):
                         f'<div class="gb"><div class="gf {ok}" style="width:{fill:.0f}%"></div>'
                         f'<div class="gk" style="left:{tick:.0f}%"></div></div>'
                         f'<div class="gv"><b class="{ok}">{fmt_val(t["value"], t["fmt"])}</b> <span>{need}</span></div></div>')
-        cards.append(f'<div class="gate {state}"><div class="gh"><span>{g["name"].capitalize()}</span>'
+        cards.append(f'<div class="gate {state}"><div class="gh"><span>{g["name"].lower()}</span>'
                      f'<span class="gm {state}">{mark}</span></div><div class="gr">{g["rule"]}</div>{"".join(rows)}</div>')
     label = e["label"] or "NOT ON BOARD"
     arrow = '<div class="garrow">→</div>'
     return (f'<div class="gates">{arrow.join(cards)}{arrow}'
-            f'<div class="gres"><span class="pill {label}">{label.capitalize()}</span></div></div>')
+            f'<div class="gres"><span class="pill {label}">{label.lower()}</span></div></div>')
 
 
 def score_waterfall(row, rank, n_label, h=270):
@@ -286,7 +284,7 @@ def crowd_strips(u, me, h=660):
     me = dict(me)
     me["vs_dma"] = me["close"] / me["dma200"] - 1 if me.get("dma200") else None
     me["from_high"] = me["off_high"] - 1 if me.get("off_high") is not None else None
-    fig = make_subplots(rows=len(CROWD), cols=1, vertical_spacing=.085, subplot_titles=[c[0].capitalize() for c in CROWD])
+    fig = make_subplots(rows=len(CROWD), cols=1, vertical_spacing=.085, subplot_titles=[c[0].lower() for c in CROWD])
     rng = np.random.default_rng(7)
     for i, (title, col, fmt, need, (lo, hi)) in enumerate(CROWD, 1):
         vals = u[col].dropna()
@@ -300,15 +298,15 @@ def crowd_strips(u, me, h=660):
                                      marker=dict(size=12, color=C["brand"], line=dict(color=C["bg"], width=1.5)),
                                      text=[f"  {fmt_val(v, fmt)}{off} · beats {beats:.0%}  "],
                                      textposition="middle left" if v > lo + .75 * (hi - lo) else "middle right",
-                                     textfont=dict(color=C["text"], size=12), hoverinfo="skip"), i, 1)
+                                     textfont=dict(color=C["text"], size=11), hoverinfo="skip"), i, 1)
         fig.add_vline(x=need, row=i, col=1, line=dict(color=C["blue"], width=1, dash="dot"))
         pad = .03 * (hi - lo)  # room for a dot pinned at either edge
         fig.update_xaxes(range=[lo - pad, hi + pad], tickformat=".0%" if fmt == "pct" else None, ticksuffix="" if fmt == "pct" else " pts",
-                         row=i, col=1, showgrid=False, tickfont=dict(size=13), fixedrange=True)
+                         row=i, col=1, showgrid=False, tickfont=dict(size=11), fixedrange=True)
         fig.update_yaxes(visible=False, range=[-1.6, 1.6], row=i, col=1, fixedrange=True)
     fig.update_annotations(font=dict(size=12, color=C["text"]), x=0, xanchor="left", yshift=2)
     fig.update_layout(height=h, margin=dict(l=0, r=0, t=22, b=0), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                      font=dict(family=FONT, size=12, color=C["dim"]), dragmode=False)
+                      font=dict(family=FONT, size=11, color=C["dim"]), dragmode=False)
     return fig
 
 
@@ -325,8 +323,8 @@ def universe_funnel(fn, h=340):
         connector=dict(line=dict(color=C["line"], width=1)), textfont=dict(color=C["text"], family=FONT),
         hovertemplate="%{y}<br>%{x:,} stocks · %{percentInitial:.1%} of all listed<extra></extra>"))
     fig.update_layout(height=h, margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                      font=dict(family=FONT, size=13, color=C["dim"]), dragmode=False)
-    fig.update_yaxes(tickfont=dict(color=C["text"], size=12))
+                      font=dict(family=FONT, size=11, color=C["dim"]), dragmode=False)
+    fig.update_yaxes(tickfont=dict(color=C["text"], size=11))
     return fig
 
 
@@ -344,7 +342,7 @@ def label_timeline(hist, h=150):
     return fig
 
 
-VERDICT_C = {"Best": C["brand"], "Good": C["green"], "Average": "#806000", "Bad": C["amber"], "Worse": C["red"], "Critical": "#8f1414"}
+VERDICT_C = {"Best": "#7fc46a", "Good": C["green"], "Average": C["amber"], "Bad": "#d98c4b", "Worse": C["red"], "Critical": "#e0473a"}
 
 
 def verdict_card_html(v, rules=None):
@@ -380,10 +378,10 @@ def sandbox_compare(base, mine, h=300):
     agg = lambda d: d.groupby("status").agg(median=("median", "mean"), n=("n", "mean")).reindex(labels)
     a, b = agg(base), agg(mine)
     fig = go.Figure([
-        go.Bar(x=[l.capitalize() for l in labels], y=a["median"] * 100, name="current rules", marker_color=C["muted"],
+        go.Bar(x=[l.lower() for l in labels], y=a["median"] * 100, name="current rules", marker_color=C["muted"],
                text=[f"n≈{n:.0f}" if pd.notna(n) else "" for n in a.n], textposition="outside", textfont=dict(size=11),
                hovertemplate="%{x}: median %{y:+.1f}%<extra>current rules</extra>"),
-        go.Bar(x=[l.capitalize() for l in labels], y=b["median"] * 100, name="your rules",
+        go.Bar(x=[l.lower() for l in labels], y=b["median"] * 100, name="your rules",
                marker_color=[STATUS_C.get(l, C["dim"]) for l in labels],
                text=[f"n≈{n:.0f}" if pd.notna(n) else "" for n in b.n], textposition="outside", textfont=dict(size=11),
                hovertemplate="%{x}: median %{y:+.1f}%<extra>your rules</extra>")])
@@ -398,7 +396,7 @@ def panic_bars(p, h=150):
         y=["market", "this stock"], x=[p["market_avg"] * 100, p["stock_avg"] * 100], orientation="h",
         marker_color=[C["muted"], C["red"] if p["ratio"] > 1.2 else C["amber"] if p["ratio"] > .9 else C["green"]],
         text=[f"{p['market_avg']:+.1%}", f"{p['stock_avg']:+.1%} ({p['ratio']:.1f}×)"], textposition="inside",
-        insidetextanchor="middle", textfont=dict(color=[C["text"], "#ffffff"], size=13),  # outside labels collided with the axis on narrow screens
+        insidetextanchor="middle", textfont=dict(color=[C["text"], "#000000"], size=11),  # outside labels collided with the axis on narrow screens
         hovertemplate="%{y}: %{x:.1f}% average<extra>on the " + str(p["days"]) + " worst market days</extra>"))
     fig = chart_layout(fig, h).update_layout(showlegend=False, hovermode="closest", margin=dict(l=0, r=10, t=4, b=0))
     fig.update_xaxes(ticksuffix="%", range=[min(p["market_avg"], p["stock_avg"]) * 100 * 1.1, 0])
@@ -429,7 +427,7 @@ def trade_results(t, h=None):
             continue
         fig.add_trace(go.Bar(
             y=d.row, x=d.ret * 100, orientation="h", name=grp, marker_color=col,
-            text=[f"{r:+.1%}" for r in d.ret], textposition="outside", textfont=dict(color=C["text"], size=12),
+            text=[f"{r:+.1%}" for r in d.ret], textposition="outside", textfont=dict(color=C["text"], size=11),
             customdata=list(zip(d.entry.dt.strftime("%d %b"), d.days, d.pnl, d.label)),
             hovertemplate="%{y}: %{x:.1f}%<br>bought %{customdata[0]} · held %{customdata[1]} days · "
                           "₹%{customdata[2]:,.0f}<br>scan said %{customdata[3]} when you bought<extra></extra>"))
@@ -437,7 +435,7 @@ def trade_results(t, h=None):
     fig = chart_layout(fig, h).update_layout(hovermode="closest", barmode="overlay", margin=dict(l=0, r=10, t=30, b=0),
                                              legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0))
     fig.update_yaxes(categoryorder="array", categoryarray=list(t.row)[::-1],
-                     tickfont=dict(color=C["text"], size=12))
+                     tickfont=dict(color=C["text"], size=11))
     fig.update_xaxes(range=[-lim, lim], ticksuffix="%", zeroline=True, zerolinecolor=C["dim"])
     return fig
 
@@ -459,7 +457,7 @@ def hold_vs_return(t, stop=.20, h=300):
                                  hovertemplate="%{hovertext}: %{y:.1f}% in %{x} days<br>₹%{customdata[0]:,.0f} on "
                                                "₹%{customdata[1]:,.0f}<extra></extra>"))
     fig.add_hline(y=-stop * 100, line=dict(color=C["red"], dash="dot", width=1), annotation_text=f"−{stop:.0%} stop",
-                  annotation_position="bottom right", annotation_font=dict(color=C["red"], size=12))
+                  annotation_position="bottom right", annotation_font=dict(color=C["red"], size=11))
     fig.add_hline(y=0, line=dict(color=C["line"], width=1))
     fig = chart_layout(fig, h).update_layout(hovermode="closest", showlegend=False, margin=dict(l=0, r=10, t=20, b=0))
     fig.update_xaxes(title=dict(text="days held", font=dict(size=12)), rangemode="tozero")
@@ -494,7 +492,7 @@ def breakout_chart(d, tf, plan=None, tip=None, h=520):
         fig.add_hline(y=y, line=dict(color=col, dash=dash, width=w), row=1, col=1)
         fig.add_annotation(x=x0, y=np.log10(y) if log else y, xref="x", yref="y", text=txt, showarrow=False, xanchor="left",
                            yanchor="top" if txt.startswith("stop") else "bottom", xshift=170 if txt.startswith("tip") else 0,
-                           font=dict(color=col, size=12), bgcolor="rgba(255,255,255,.85)")
+                           font=dict(color=col, size=11), bgcolor="rgba(0,0,0,.8)")
 
     if plan is not None:
         if plan["pattern"] == "box":
@@ -516,7 +514,7 @@ def breakout_chart(d, tf, plan=None, tip=None, h=520):
     if (tip or {}).get("stop"):
         lv(tip["stop"], C["blue"], f"tip stop {tip['stop']:,.2f}", "dashdot")
     fig.update_layout(height=h, margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                      font=dict(family=FONT, size=13, color=C["dim"]), showlegend=False, xaxis_rangeslider_visible=False,
+                      font=dict(family=FONT, size=11, color=C["dim"]), showlegend=False, xaxis_rangeslider_visible=False,
                       dragmode=False, hovermode="x unified")
     fig.update_xaxes(showgrid=False, linecolor=C["line"], range=[x0, x1 + (x1 - x0) * .03], fixedrange=True)
     fig.update_yaxes(gridcolor=C["grid"], zeroline=False, row=1, col=1, type="log" if log else "linear",

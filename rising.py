@@ -38,6 +38,8 @@ RULES = dict(
                       # hit the -20% stop 48% of the time vs 32% for those up 80-150% -> HOT, not LEADER
 )
 
+DEFAULT_EXCLUDE = ["Oil Gas & Consumable Fuels", "Information Technology", "Energy"]  # war / oil / IT-sensitive: hidden on the board at first
+
 
 def classify(f, rules=None):
     """Status rules — shared by the daily scan, the backtests and the app's rules sandbox (custom `rules`)."""
@@ -53,12 +55,13 @@ def classify(f, rules=None):
     return s
 
 
-def explain(row, sales_base=None, profit_base=None):
+def explain(row, sales_base=None, profit_base=None, label=""):
     """Why a stock got its label: every gate and test with its value vs threshold, and what would change it.
     row: one stock's features (as saved in data/universe.csv). sales_base/profit_base: the year-ago quarter
     that NEXT quarter will be compared against (Rs crore), for the "next results" condition."""
     R, g = RULES, lambda k: row.get(k) if hasattr(row, "get") else row[k]
-    label = classify(pd.DataFrame([dict(row)])).iloc[0]
+    if label == "":  # not given: work it out (phone.py classifies all stocks at once, 20x faster)
+        label = classify(pd.DataFrame([dict(row)])).iloc[0]
     label = label if isinstance(label, str) else None
     t = lambda name, value, need, ok, fmt, hint="": dict(name=name, value=value, need=need, passed=bool(ok), fmt=fmt, hint=hint)
     close, dma, high, ret1y = g("close"), g("dma200"), g("high52"), g("ret1y")

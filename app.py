@@ -21,7 +21,9 @@ import tips  # reads a pasted stock tip
 import fundamentals  # full financials + growth checklist
 import portfolio as pf  # trade ledger, positions, round trips, costs
 import updater  # new app versions
+import phone  # the phone app's link, off by default
 import rising  # exit rule + alert logic (shared with backtests)
+import teach  # says what every section means, in plain words
 import settings  # API keys in the OS keychain
 from config import DATA, HERE, open_db
 from safeio import read_json, save_json, save_text
@@ -31,7 +33,7 @@ from viz import C, PLOT, STATUS_C, chart_layout
 import viz
 
 WATCH, POS = DATA / "watchlist.txt", DATA / "positions.csv"  # positions.csv: pre-ledger, migrated once
-DEFAULT_EXCLUDE = ["Oil Gas & Consumable Fuels", "Information Technology", "Energy"]
+DEFAULT_EXCLUDE = rising.DEFAULT_EXCLUDE
 STATUSES = ["LEADER", "EMERGING", "WAIT", "HOT", "BROKE"]
 CATALYST = ("Capacity addition", "Commencement of commercial production/operations",
             "Bagging/Receiving of orders/contracts", "Outcome of Board Meeting", "Investor Presentation",
@@ -39,124 +41,110 @@ CATALYST = ("Capacity addition", "Commencement of commercial production/operatio
 
 st.set_page_config("Rising Stocks Terminal", layout="wide", initial_sidebar_state="collapsed")
 st.markdown(f"""<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&display=swap');
-:root {{ --line: {C['line']}; --soft: {C['soft']}; --text: {C['text']}; --dim: {C['dim']}; --brand: {C['brand']}; --lime: {C['lime']};
-  --green: {C['green']}; --amber: {C['amber']}; --red: {C['red']}; --blue: {C['blue']}; --head: 'Inter Tight', Inter, sans-serif; }}
+/* a terminal: one typeface, black, hairlines, amber as the only accent. colour otherwise only means good, bad or a label */
+:root {{ --line: {C['line']}; --soft: {C['soft']}; --text: {C['text']}; --dim: {C['dim']}; --hair: {C['grid']};
+  --green: {C['green']}; --amber: {C['amber']}; --red: {C['red']}; --blue: {C['blue']}; }}
 header[data-testid="stHeader"], [data-testid="stToolbar"], footer, #MainMenu {{ display: none !important; }}
-.block-container {{ padding: 1rem 2rem 4rem; max-width: 1360px; }}
-p, li {{ font-size: .95rem; line-height: 1.6; }}
-h1, h2, h3 {{ font-family: var(--head) !important; }}
-h3 {{ font-size: 1.15rem !important; margin: 1.1rem 0 .3rem !important; }}
-/* the app's own words are written in lower case in the code: start each label with a capital */
-label p::first-letter, button p::first-letter, summary p::first-letter, [data-testid="stTab"] p::first-letter {{ text-transform: uppercase; }}
-label p {{ font-size: .85rem !important; }}
-.stButton button, .stFormSubmitButton button {{ min-height: 2.6rem; padding: .2rem 1rem; }}
-.stButton button p {{ font-size: .9rem; font-weight: 500; }}
-/* navigation: five places on top, their pages as pills below */
-[data-testid="stTab"] p {{ font-size: 1rem; font-weight: 500; }}
-[data-testid="stTab"][aria-selected="true"] p {{ font-weight: 600; }}
-.stTabs [role="tablist"] {{ gap: 1.7rem; }}
-.stTabs .stTabs [role="tablist"] {{ gap: .5rem; padding: .35rem 0 .2rem; border: 0; box-shadow: none; }}
-.stTabs .stTabs [data-testid="stTab"] {{ border: 1px solid var(--line); border-radius: 99px; padding: .45rem 1.1rem; height: auto; }}
-.stTabs .stTabs [data-testid="stTab"] p {{ font-size: .92rem; }}
-.stTabs .stTabs [data-testid="stTab"][aria-selected="true"] {{ background: var(--lime); border-color: var(--brand); }}
+.block-container {{ padding: 1.4rem 2.2rem 4rem; max-width: 1440px; }}
+body {{ font-variant-ligatures: none; }}
+p, li {{ font-size: .9rem; line-height: 1.65; }}
+h1, h2, h3 {{ font-size: 1rem !important; font-weight: 600 !important; color: var(--amber) !important; letter-spacing: 0 !important; margin: 1.1rem 0 .3rem !important; }}
+label p {{ font-size: .82rem !important; color: var(--dim) !important; }}
+.stButton button, .stFormSubmitButton button {{ border: 1px solid var(--line); background: transparent; color: var(--text); min-height: 2.3rem; padding: .2rem 1rem; }}
+.stButton button p, .stFormSubmitButton button p {{ font-size: .86rem; }}
+.stButton button:hover:enabled, .stFormSubmitButton button:hover:enabled {{ border-color: var(--amber); color: var(--amber); }}
+[data-testid^="stBaseButton-primary"] {{ border-color: var(--amber) !important; color: var(--amber) !important; }}
+[data-testid="stExpander"] summary p {{ color: var(--dim); }}
+[data-tag] {{ background: transparent !important; border: 1px solid var(--line); }} [data-tag], [data-tag] * {{ color: var(--text) !important; }}
+/* navigation: five places on top, their pages below */
+.stTabs [role="tablist"] {{ gap: 1.6rem; }}
+[data-testid="stTab"] p {{ font-size: .95rem; }}
+.stTabs .stTabs [role="tablist"] {{ gap: 1.3rem; padding: 0; border: 0; box-shadow: none; }}
+.stTabs .stTabs [data-testid="stTab"] {{ color: var(--dim); }} .stTabs .stTabs [data-testid="stTab"] p {{ font-size: .86rem; }}
+.stTabs .stTabs [data-testid="stTab"][aria-selected="true"] {{ color: var(--amber); }}
 .stTabs .stTabs [role="tablist"]::after, .stTabs .stTabs .react-aria-SelectionIndicator {{ display: none; }}
-.brand {{ display: flex; align-items: center; gap: .6rem; font: 700 1.35rem/1.2 var(--head); color: var(--brand); }}
-.brand + .meta {{ margin-top: .15rem; }}
-.meta {{ color: var(--dim); font-size: .88rem; }}
-.sec {{ margin: 2.2rem 0 .7rem; }}
-.sec > b {{ display: block; font: 700 1.35rem/1.25 var(--head); color: var(--text); }}
-.sec div {{ color: var(--dim); font-size: .88rem; margin-top: .2rem; }}
+.brand {{ font-size: 1.05rem; letter-spacing: .14em; }} .brand b {{ font-weight: 600; }}
+.meta {{ color: var(--dim); font-size: .84rem; margin-top: .25rem; }}
+.sec {{ display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .1rem 1.5rem; margin: 1.9rem 0 .6rem; padding-bottom: .4rem;
+       border-bottom: 1px solid var(--line); color: var(--dim); font-size: .82rem; }}
+.sec > b {{ font-weight: 500; letter-spacing: .14em; text-transform: uppercase; }}
 .tw {{ overflow-x: auto; }}
-.t {{ width: 100%; border-collapse: collapse; font-size: .92rem; border: none !important; font-variant-numeric: tabular-nums; }}
-.t th, .t td {{ border: none !important; background: transparent; }}
-.t th {{ color: var(--dim); font-weight: 600; font-size: .82rem; text-align: left; padding: .5rem .9rem .5rem 0;
-        border-bottom: 2px solid var(--text) !important; white-space: nowrap; }}
-.t td {{ padding: .6rem .9rem .6rem 0; border-bottom: 1px solid var(--line) !important; white-space: nowrap; }}
-.t tr {{ border: none !important; }}
+.t {{ width: 100%; border-collapse: collapse; font-size: .88rem; border: none !important; font-variant-numeric: tabular-nums; }}
+.t tr, .t th, .t td {{ border: none !important; background: transparent; }}
+.t th {{ color: var(--dim); font-weight: 400; text-align: left; padding: .35rem 1rem .4rem 0; border-bottom: 1px solid var(--line) !important; white-space: nowrap; }}
+.t td {{ padding: .42rem 1rem .42rem 0; border-bottom: 1px solid var(--hair) !important; white-space: nowrap; }}
+.t b {{ font-weight: 600; }}
 .t tr:hover td {{ background: var(--soft); }}
-.t .n {{ text-align: right; }} .t .n + :not(.n) {{ padding-left: 1rem; }}
+.t .n {{ text-align: right; }} .t .n + :not(.n) {{ padding-left: .8rem; }}
 .t td.wrap {{ white-space: normal; color: var(--dim); min-width: 12rem; }}
-.t .sub {{ display: block; color: var(--dim); font-size: .82rem; }}
-.st {{ display: inline-flex; align-items: center; gap: .6rem; font-weight: 600; }}
-.st i {{ width: 4rem; height: .5rem; border-radius: 4px; background: linear-gradient(var(--brand), var(--brand)) 0 / var(--v) 100% no-repeat var(--line); }}
+.t .sub {{ display: block; color: var(--dim); font-size: .8rem; }}
+.st i {{ display: none; }}
 .dim {{ color: var(--dim); }} .up {{ color: var(--green); }} .dn {{ color: var(--red); }} .am {{ color: var(--amber); }}
-.pill {{ display: inline-block; padding: .1rem .6rem; border-radius: 99px; font-size: .82rem; font-weight: 600; white-space: nowrap;
-        background: var(--soft); color: var(--dim); }}
-.LEADER {{ background: var(--lime); color: var(--brand); }} .EMERGING {{ background: #dff1e7; color: #086a41; }}
-.WAIT {{ background: #e2ecf7; color: var(--blue); }} .HOT {{ background: #fdead3; color: #8a4a00; }} .BROKE {{ background: #fbe3de; color: #a83019; }}
-.empty {{ color: var(--dim); font-size: .92rem; padding: .4rem 0; }}
-.note {{ color: var(--dim); font-size: .88rem; line-height: 1.6; margin: .5rem 0; }}
-.panel {{ background: var(--soft); border-radius: 12px; padding: 1rem 1.25rem; margin: .6rem 0; font-size: .95rem; line-height: 1.7; }}
-.flag {{ background: #fbe3de; color: #5c1a0d; border-radius: 10px; padding: .8rem 1.1rem; margin: .8rem 0; font-size: .95rem; }}
-.flag.warn {{ background: #fdf0dc; color: #573000; }} .flag.ok {{ background: #e6f5c8; color: #00463c; }} .flag .dim {{ color: inherit; }}
-.kv {{ display: flex; flex-wrap: wrap; gap: .8rem 2.4rem; margin: .8rem 0 1.2rem; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }}
-.kv > div > span:first-child {{ display: block; color: var(--dim); font-size: .85rem; font-weight: 400; }}
-/* a stock's name and price */
-.top {{ display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: .5rem 2rem; margin-top: 1rem; padding-bottom: 1rem;
+.LEADER {{ color: {STATUS_C['LEADER']}; }} .EMERGING {{ color: {STATUS_C['EMERGING']}; }} .WAIT {{ color: {STATUS_C['WAIT']}; }}
+.HOT {{ color: {STATUS_C['HOT']}; }} .BROKE {{ color: {STATUS_C['BROKE']}; }}
+.empty {{ color: var(--dim); font-size: .88rem; padding: .4rem 0; }}
+.how {{ max-width: 62rem; margin: .2rem 0 1rem; font-size: .84rem; line-height: 1.6; }} .how summary, .ask summary {{ cursor: pointer; list-style: none; }}
+.how summary {{ color: var(--dim); }} .how summary::before {{ content: "+ "; }} .how[open] > summary::before {{ content: "− "; }}
+.how p {{ margin: .3rem 0; font-size: .84rem; color: var(--dim); }} .how .thumb {{ border-left: 2px solid var(--amber); padding-left: .8rem; color: var(--text); }}
+.says {{ list-style: none; padding: 0; margin: .3rem 0 .6rem; max-width: 62rem; font-size: .92rem; }} .says li {{ display: flex; gap: .7rem; margin: 0; padding: .15rem 0; }} .says b {{ font-weight: 600; }}
+.asks {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 0 2rem; }}
+.ask {{ border-bottom: 1px solid var(--line); padding: .55rem 0; }} .ask summary {{ display: flex; gap: .7rem; }} .ask small {{ display: block; color: var(--dim); font-size: .84rem; line-height: 1.5; }}
+.ask p {{ margin: .4rem 0 0 1.4rem; font-size: .84rem; color: var(--dim); }}
+.note {{ color: var(--dim); font-size: .84rem; line-height: 1.6; margin: .5rem 0; }} .note.up {{ color: var(--green); }}
+.panel {{ border-left: 1px solid var(--line); padding: .1rem 0 .1rem 1rem; margin: .8rem 0; font-size: .88rem; line-height: 1.75; }}
+.flag {{ border-left: 2px solid var(--red); padding: .3rem 0 .3rem .9rem; margin: .8rem 0; font-size: .88rem; }}
+.flag.warn {{ border-color: var(--amber); }} .flag.ok {{ border-color: var(--green); }}
+.kv {{ display: flex; flex-wrap: wrap; gap: .7rem 2.4rem; margin: .7rem 0 1rem; font-size: 1rem; font-variant-numeric: tabular-nums; }}
+.kv > div > span:first-child {{ display: block; color: var(--dim); font-size: .8rem; }}
+/* a stock's name and price, and the month's stock */
+.top {{ display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: .5rem 2rem; margin-top: 1rem; padding-bottom: .8rem;
        border-bottom: 1px solid var(--line); }}
-.top > div > b {{ display: block; font: 700 2.3rem/1.1 var(--head); overflow-wrap: anywhere; }}
-/* the month's stock */
-.hero {{ background: var(--brand); color: #fff; border-radius: 16px; padding: 2.2rem 2.4rem; margin-top: 1.2rem; display: flex; flex-wrap: wrap; gap: 2rem 3.5rem; }}
-.hero > div:first-child {{ flex: 3 1 420px; }} .hero > div:last-child {{ flex: 2 1 260px; align-self: center; }}
-.hero .name {{ font: 700 3.2rem/1.05 var(--head); overflow-wrap: anywhere; }}
-.hero .lime {{ color: var(--lime); }} .hero .soft {{ color: #cfe3da; font-size: .88rem; }}
-.hero .facts {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 1rem 1.5rem; margin: 1.4rem 0 1.2rem; }}
-.hero .facts b, .split b {{ display: block; font-size: 1.25rem; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }}
-.split {{ display: flex; gap: 3px; margin-top: .7rem; }} .split > div {{ min-width: 5.5rem; font-size: .88rem; }}
-.split i {{ display: block; height: 3.2rem; background: #5fa08d; border-radius: 0 8px 8px 0; margin-bottom: .6rem; }}
-.split .one i {{ background: var(--lime); border-radius: 8px 0 0 8px; }} .split .all i {{ border-radius: 8px; }}
+.top > div > b, .tick b {{ font-size: 1.5rem; font-weight: 600; letter-spacing: .04em; overflow-wrap: anywhere; }} .top > div > b {{ display: block; }}
+.tick b {{ color: var(--amber); margin-right: .5rem; }}
 .pts {{ list-style: none; padding: 0; margin: 0 0 1rem; width: 100%; }}
-.pts li {{ display: flex; gap: .7rem; margin: 0; padding: .65rem 0; border-top: 1px solid var(--line); font-size: 1rem; }}
-.proof {{ display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: .6rem 1.2rem; align-items: center; margin: .8rem 0; }}
-.proof > div {{ display: flex; align-items: center; gap: .6rem; font-weight: 600; }}
-.proof i {{ height: 1.35rem; border-radius: 0 4px 4px 0; background: #5fa08d; }} .proof .best {{ background: var(--brand); }} .proof .index {{ background: #a9b8b1; }}
+.pts li {{ display: flex; gap: .7rem; margin: 0; padding: .2rem 0; }}
+.proof {{ display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: .5rem 1.2rem; align-items: center; margin: .8rem 0; }}
+.proof > div {{ display: flex; align-items: center; gap: .6rem; }}
+.proof i {{ height: .8rem; background: {C['muted']}; }} .proof .best {{ background: var(--amber); }} .proof .index {{ background: var(--blue); }}
 /* how many stocks carry each label */
-.labels {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem 1.5rem; padding: 1.1rem 0; margin: 1rem 0;
-          border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }}
-.labels b {{ display: block; font: 700 2rem/1.15 var(--head); }} .labels div > div {{ color: var(--dim); font-size: .88rem; margin-top: .3rem; }}
+.labels {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem 1.5rem; margin: 1rem 0; }}
+.labels b {{ font-size: 1.2rem; font-weight: 600; margin-right: .5rem; }} .labels div > div {{ color: var(--dim); font-size: .82rem; margin-top: .2rem; }}
 /* how it was ranked: gate path */
-.gates {{ display: flex; align-items: stretch; gap: .6rem; flex-wrap: wrap; margin: .5rem 0 .9rem; }}
-.gate {{ flex: 1 1 230px; border-radius: 12px; padding: 1rem 1.1rem .8rem; background: var(--soft); }}
-.gh {{ display: flex; justify-content: space-between; font-weight: 600; font-size: 1rem; }}
-.gm {{ font-size: .85rem; white-space: nowrap; }} .gm.pass {{ color: var(--green); }} .gm.fail {{ color: var(--red); }} .gm.info {{ color: var(--blue); }}
-.gr {{ color: var(--dim); font-size: .82rem; margin: .15rem 0 .7rem; }}
-.gt {{ margin: .6rem 0; }}
-.gn {{ font-size: .88rem; cursor: help; }}
-.gb {{ position: relative; height: 8px; border-radius: 4px; background: var(--line); margin: .3rem 0 .25rem; }}
-.gf {{ height: 100%; border-radius: 4px; }} .gf.pass {{ background: var(--green); }} .gf.fail {{ background: var(--red); }}
-.gf.info {{ background: #5b8fc7; }}
-.gk {{ position: absolute; top: -4px; width: 2px; height: 16px; background: var(--text); }}
-.gv {{ font-size: .85rem; color: var(--dim); }} .gv b {{ font-weight: 600; }}
+.gates {{ display: flex; align-items: stretch; gap: .5rem; flex-wrap: wrap; margin: .5rem 0 .9rem; }}
+.gate {{ flex: 1 1 230px; border: 1px solid var(--line); padding: .7rem .8rem .5rem; }}
+.gate.pass {{ border-top-color: var(--green); }} .gate.fail {{ border-top-color: var(--red); }} .gate.info {{ border-top-color: var(--blue); }}
+.gh {{ display: flex; justify-content: space-between; font-size: .88rem; font-weight: 600; }}
+.gm {{ font-size: .8rem; font-weight: 400; white-space: nowrap; }} .gm.pass {{ color: var(--green); }} .gm.fail {{ color: var(--red); }} .gm.info {{ color: var(--blue); }}
+.gr {{ color: var(--dim); font-size: .78rem; margin: .15rem 0 .6rem; }}
+.gt {{ margin: .5rem 0; }} .gn {{ font-size: .82rem; cursor: help; }}
+.gb {{ position: relative; height: 6px; background: var(--line); margin: .3rem 0 .25rem; }}
+.gf {{ height: 100%; }} .gf.pass {{ background: var(--green); }} .gf.fail {{ background: var(--red); }} .gf.info {{ background: var(--blue); }}
+.gk {{ position: absolute; top: -4px; width: 2px; height: 14px; background: var(--text); }}
+.gv {{ font-size: .8rem; color: var(--dim); }} .gv b {{ font-weight: 600; }}
 .gv b.pass {{ color: var(--green); }} .gv b.fail {{ color: var(--red); }} .gv b.info {{ color: var(--blue); }}
-.garrow {{ align-self: center; color: var(--dim); font-size: 1.1rem; }} @media (max-width: 900px) {{ .garrow {{ display: none; }} }}
-.gres {{ align-self: center; }} .gres .pill {{ font-size: 1.05rem; padding: .4rem 1.1rem; }}
-.nx {{ display: flex; gap: .6rem; flex-wrap: wrap; margin: .3rem 0 1.4rem; }}
-.nxi {{ border-radius: 10px; padding: .7rem 1rem; font-size: .92rem; font-weight: 500; background: var(--soft); color: var(--text) !important; }}
+.garrow {{ align-self: center; color: var(--dim); }} @media (max-width: 900px) {{ .garrow {{ display: none; }} }}
+.gres {{ align-self: center; }} .gres .pill {{ border: 1px solid; padding: .6rem .9rem; font-weight: 600; letter-spacing: .1em; }}
+.nx {{ display: flex; gap: .5rem; flex-wrap: wrap; margin: .3rem 0 1.4rem; }}
+.nxi {{ border: 1px solid var(--line); border-left-width: 2px; padding: .5rem .8rem; font-size: .86rem; color: var(--text) !important; }}
 .nx.grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }}
-.nxi span {{ display: block; color: var(--dim); font-size: .85rem; font-weight: 400; margin-top: .15rem; }}
-.nxi span::first-letter {{ text-transform: uppercase; }}
-.nxi.up {{ background: #e6f4ec; }} .nxi.down {{ background: #fbe9e5; }} .nxi.watch {{ background: #fdf3e3; }}
+.nxi span {{ display: block; color: var(--dim); font-size: .8rem; margin-top: .15rem; }}
+.nxi.up {{ border-left-color: var(--green); }} .nxi.down {{ border-left-color: var(--red); }} .nxi.watch {{ border-left-color: var(--amber); }}
 /* company snapshot: verdict meters */
-.vc {{ display: grid; grid-template-columns: 9.5rem 7.5rem 1fr; gap: .7rem 1rem; align-items: center; font-size: .92rem; }}
-.vc .vl {{ color: var(--dim); font-size: .88rem; }}
-.vm {{ display: flex; gap: 2px; }} .vm i {{ flex: 1; height: 9px; border-radius: 2px; }}
-.vm i.on {{ outline: 2px solid var(--text); outline-offset: 1px; }}
+.vc {{ display: grid; grid-template-columns: 9.5rem 7.5rem 1fr; gap: .55rem 1rem; align-items: center; font-size: .86rem; }}
+.vc .vl {{ color: var(--dim); }}
+.vm {{ display: flex; gap: 2px; }} .vm i {{ flex: 1; height: 7px; }} .vm i.on {{ outline: 1px solid var(--text); outline-offset: 1px; }}
 .vr b {{ font-weight: 600; margin-right: .4rem; }}
-.vc .vall {{ border-top: 1px solid var(--line); padding-top: .6rem; }}
-.xr {{ display: block; color: var(--dim); font-size: .82rem; margin-top: .1rem; cursor: help; }}
+.vc .vall {{ border-top: 1px solid var(--line); padding-top: .5rem; }}
+.xr {{ display: block; color: var(--dim); font-size: .8rem; margin-top: .1rem; cursor: help; }}
 @media (max-width: 640px) {{
   .block-container {{ padding: .8rem 1rem 3rem; }}
   .st-key-head > div:first-child {{ flex: 1 0 100%; }} [data-testid="stHorizontalBlock"] {{ gap: 1rem; }}
   .labels {{ grid-template-columns: 1fr 1fr; }}
-  .stTabs [role="tablist"] {{ gap: 1.2rem; }}
+  .stTabs [role="tablist"] {{ gap: 1.1rem; }}
   .vc {{ grid-template-columns: 1fr 7.5rem; }} .vc > div:nth-child(3n) {{ grid-column: 1 / -1; margin-bottom: .3rem; }}
-  .hero {{ padding: 1.5rem 1.25rem; }} .hero .name {{ font-size: 2.6rem; }} .hero > div {{ flex-basis: 100% !important; min-width: 0; }}
-  .hero .facts {{ grid-template-columns: 1fr 1fr; }} .top > div > b {{ font-size: 1.9rem; }}
 }}
 </style>""", unsafe_allow_html=True)
-LOGO = (f'<svg width="28" height="28" viewBox="0 0 26 26"><rect width="26" height="26" rx="7" fill="{C["brand"]}"/><path d="M6 18 11 12 14.5 15 20 7.5" '
-        f'fill="none" stroke="{C["lime"]}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+BRAND = '<div class="brand"><b>RISING</b> <span class="dim">// nse growth terminal</span></div>'
 
 
 # ---------------------------------------------------------------- data
@@ -269,7 +257,7 @@ def num(x, d=1):
 
 
 def status(s):
-    return f'<span class="pill {esc(s)}">{esc(s).capitalize()}</span>'
+    return f'<span class="pill {esc(s)}">{esc(s).lower()}</span>'
 
 
 def table(rows, cols, numeric=()):
@@ -290,6 +278,34 @@ def sec(title, right=""):
     show(f'<div class="sec"><b>{title}</b>' + (f"<div>{right}</div>" if right else "") + "</div>")
 
 
+BRIEF = DATA / "explain_off"  # this file exists = the explanations start folded
+
+
+def bold(x):
+    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", esc(x))
+
+
+def how(key, to=st):
+    """How to read a section, right under it."""
+    what, read, thumb = teach.GUIDES[key]
+    show(f'<details class="how"{"" if BRIEF.exists() else " open"}><summary>how to read this</summary><p>{esc(what)} {esc(read)}</p>'
+         f'<p class="thumb"><span class="am">remember</span> {esc(thumb)}</p></details>', to)
+
+
+def says(les, key, to=st):
+    """What this stock's own numbers mean."""
+    mark = {1: '<span class="up">▲</span>', -1: '<span class="dn">▼</span>'}
+    if les.get(key):
+        show('<ul class="says">' + "".join(f'<li>{mark.get(x[1], """<span class="am">•</span>""")}<span>{bold(teach.text(x))}</span></li>' for x in les[key]) + "</ul>", to)
+
+
+def nine(les):
+    mark = {1: '<span class="up">✓</span>', 0: '<span class="am">~</span>', -1: '<span class="dn">✗</span>', None: '<span class="dim">?</span>'}
+    show('<div class="asks">' + "".join(
+        f'<details class="ask"><summary>{mark[v]}<span>{esc(teach.GOOD[k][0])}<small>{bold(teach.SAY[s].format(*a))}</small></span></summary>'
+        f"<p>{esc(teach.GOOD[k][1])}</p></details>" for k, v, s, *a in les["good"]) + "</div>")
+
+
 def clip(t, n):
     """Shorten to n characters at a word boundary, with an ellipsis when cut."""
     t = " ".join(str(t or "").split())
@@ -305,14 +321,8 @@ def tidy_about(t):
     return t[:cut + 1] if cut > 200 else t[:t.rfind(" ")].rstrip(",;:") + "…"
 
 
-# a lower-case letter that opens a block or follows the end of a sentence (tags in between allowed, abbreviations not)
-_START = re.compile(r"((?:<(?:div|td|th|p|li)\b[^>]*>|<br>|(?<!e\.g)(?<!i\.e)(?<!\bvs)(?<!\bLtd)(?<!\bRs)(?<!\bNo)[.!?](?:</\w+>)*\s+)"
-                    r"(?:<(?:b|span)\b[^>]*>)*(?:[▲▼◎✓⚠] )?(?:</?(?:b|span)\b[^>]*>)*)([a-z])")
-
-
 def show(htm, to=st):
-    """Render HTML, starting every block and sentence with a capital (the texts in the code are lower case)."""
-    to.markdown(_START.sub(lambda m: m[1] + m[2].upper(), htm), unsafe_allow_html=True)
+    to.markdown(htm, unsafe_allow_html=True)
 
 
 # ---------------------------------------------------------------- growth story (stock tab)
@@ -435,7 +445,7 @@ def price_chart(sym, r):
          + (' · orange = your buy, red dashed = your stop' if len(held) else '') + '</div>')
 
 
-def growth_story(fd):
+def growth_story(fd, les):
     T = fd["tables"]
     checks = fundamentals.checklist(fd)
     n_pass = sum(v == "pass" for v, *_ in checks)
@@ -446,6 +456,7 @@ def growth_story(fd):
         sec("growth check", f"{n_pass} of {rated} pass · {fd['basis']} · screener {fd['fetched']}")
         show(table([dict(m=f'<span class="{MARK[v][1]}">{MARK[v][0]}</span>', t=t, _wrap=esc(d)) for v, t, d in checks],
                    [("m", ""), ("t", "check"), ("_wrap", "evidence")]))
+        how("check")
     with right:
         g = fd.get("growth", {})
         sec("compounded growth", "per year")
@@ -457,6 +468,7 @@ def growth_story(fd):
             rows.append(dict(l=label, **{f"c{i}": (pct(x / 100) if pd.notna(x) else '<span class="dim">–</span>') for i, x in enumerate(vals)}))
         show(table(rows, [("l", ""), ("c0", "10y"), ("c1", "5y"), ("c2", "3y"), ("c3", "latest")], numeric={"c0", "c1", "c2", "c3"}))
         show('<div class="note">latest = last 12 months for sales/profit, last year for price and ROE</div>')
+        how("cagr")
 
     sym = fd["symbol"]
     px_ = prices(sym)
@@ -482,6 +494,8 @@ def growth_story(fd):
                        [("s", "score"), ("a", "check"), ("_wrap", "evidence")], numeric={"s"}))
             bad = [a for a, s, _ in worst if s < 40]
             show(f'<div class="note">{"⚠ weak spots: <b>" + ", ".join(bad) + "</b> — read these before buying" if bad else "no weak spots found"}</div>')
+
+        how("safety")
 
     # ---- future growth: capacity coming online + revenue already booked
     bridge = insights.capacity_bridge(fd)
@@ -511,6 +525,8 @@ def growth_story(fd):
                 show('<div class="meta">order wins announced</div>')
                 st.plotly_chart(viz.order_wins(orders["wins"]), width="stretch", config=PLOT)
 
+        how("future")
+
     # revenue & profit with the yoy growth printed on every bar
     sec("revenue & profit", "₹ crore · label = growth vs a year earlier")
     mode = st.segmented_control("view", ["quarterly", "annual"], default="quarterly", key=f"rp_{fd['symbol']}",
@@ -533,6 +549,9 @@ def growth_story(fd):
                    hovertemplate="%{x}<br>profit ₹%{y:,.0f} Cr<extra></extra>")])
         fig.update_layout(barmode="group", bargap=.3, bargroupgap=.06, hovermode="closest")
         st.plotly_chart(chart_layout(fig, 340), width="stretch", config=PLOT)
+
+    says(les, "quarters")
+    how("quarters")
 
     sec("quality of growth", "is the growth profitable, cash-backed and efficient?")
     c1, c2, c3 = st.columns(3, gap="medium")
@@ -560,6 +579,8 @@ def growth_story(fd):
         fig.update_yaxes(ticksuffix="%")
         mini("return on capital · yearly", fig, c3)
 
+    how("quality")
+
     # ---- valuation: is the growth already in the price?
     pe = insights.pe_history(fd, px_[["trade_date", "close"]]) if len(px_) else None
     if pe is not None and len(pe) > 60:
@@ -579,6 +600,11 @@ def growth_story(fd):
                        [("k", ""), ("v", "")], numeric={"v"}))
             show('<div class="note">PEG under 1 = paying less than its growth rate; over 2 = a lot of future growth is already in the price. '
                  '"vs usual" is green when it\'s cheaper than its own history.</div>')
+        how("pe")
+
+    sec("what it costs, and how big it is")
+    says(les, "numbers")
+    how("numbers")
 
     sec("balance sheet & owners", "is it building capacity, and who is holding?")
     c1, c2, c3 = st.columns(3, gap="medium")
@@ -608,6 +634,7 @@ def growth_story(fd):
         now_ = " · ".join(f"{k} {sh.loc[k].iloc[-1]:.1f}%" for k in ("Promoters", "FIIs", "DIIs") if k in sh.index)
         show(f'<div class="meta">smart money: change in ownership each quarter<br>{now_}</div>', c3)
         c3.plotly_chart(viz.ownership_change_bars(ch, 230), width="stretch", config=PLOT)
+    how("owners")
 
 
 # ---------------------------------------------------------------- guards + header
@@ -649,6 +676,28 @@ def update_progress():
 
 @st.dialog("Settings", width="large")
 def settings_dialog():
+    sec("phone", "read Rising on your phone")
+    link = phone.state()
+    on = st.toggle("let my phone copy the data over Wi-Fi", value=link["on"], key="phone_on")
+    if on != link["on"]:
+        phone.switch(on)
+    if on:
+        ip = phone.address()
+        if not ip:
+            show('<div class="flag">this computer is not on a network right now</div>')
+        else:
+            show(f'<div class="kv"><div><span>address</span><b>{ip}</b></div><div><span>code</span><b>{phone.state()["code"]}</b></div></div>'
+                 f'<div class="note">phone and computer on the same Wi-Fi: open <b>http://{ip}</b> in the phone\'s browser and type the code. '
+                 'on Android, that page also has the app to install. if Windows asks, allow private networks only.</div>')
+            if st.button("new code", help="disconnects every phone that knows the old one"):
+                phone.new_code()
+                st.rerun(scope="fragment")
+    show('<div class="note">off by default. it sends market data and your open positions, never your keys, and only while Rising is open.</div>')
+    sec("learning")
+    if st.toggle("explain every section in plain words", value=not BRIEF.exists(), key="explain") == BRIEF.exists():
+        BRIEF.unlink() if BRIEF.exists() else save_text(BRIEF, "")
+        st.rerun()
+    sec("rising")
     show(f'<div class="meta">Rising version {updater.VERSION}</div>')
     show('<div class="meta">market data needs no key. an AI key is optional — it only powers the filing briefs.</div>')
     cur = settings.load()
@@ -688,15 +737,18 @@ def new_version():
     return updater.latest()
 
 
+if phone.state()["on"]:
+    phone.start()
+
 # the page can't hear from the server while the server is being replaced, so the browser waits and reloads by itself
 # (streamlit cleans this html first: the script must not come first, and must not contain anything that looks like a tag)
 WAIT_JS = """<span></span><script>(() => {
   const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;inset:0;z-index:9999999;background:#fff;display:flex;align-items:center;justify-content:center;'
-    + 'text-align:center;padding:2rem;font:400 1.05rem/1.6 Inter,sans-serif;color:#5b6660';
+  box.style.cssText = 'position:fixed;inset:0;z-index:9999999;background:#000;display:flex;align-items:center;justify-content:center;'
+    + 'text-align:center;padding:2rem;font:400 1.05rem/1.6 JetBrains Mono,Consolas,monospace;color:#8d8a7c';
   box.setAttribute('role', 'status');
   const inner = document.createElement('div'), head = document.createElement('div'), msg = document.createElement('div');
-  head.style.cssText = 'font-size:1.6rem;font-weight:700;color:#00463c';
+  head.style.cssText = 'font-size:1.6rem;font-weight:600;color:#d9a54b';
   head.textContent = 'Updating Rising';
   msg.textContent = 'This can take a few minutes. Keep this window open: the app comes back by itself.';
   inner.append(head, msg);
@@ -755,7 +807,7 @@ if done and time.time() - updater.RESULT.stat().st_mtime < 600:
         show(f'<div class="flag"><b>the update to {esc(done["tag"].lstrip("v"))} didn\'t work, so you still have the version you had.</b><br>'
              f'<span class="dim">{esc(done["error"])}</span></div>')
 if b.empty:
-    show(f'<div class="brand">{LOGO}Rising</div>', left)
+    show(BRAND, left)
     if head.button("update data", type="primary"):
         run_update()
     update_progress()
@@ -766,7 +818,8 @@ if b.empty:
 
 asof = pd.Timestamp(b["asof"].iloc[0])
 cnt = b.status.value_counts()
-show(f'<div class="brand">{LOGO}Rising</div><div class="meta">prices up to {asof:%a %d %b %Y} · a research tool, not advice</div>', left)
+show(BRAND + f'<div class="meta">prices up to {asof:%a %d %b %Y} · ' + " · ".join(f"{status(k)} {cnt.get(k, 0)}" for k in STATUSES)
+     + " · a research tool, not advice</div>", left)
 if head.button("update data", type="primary", help="prices + NSE filings + new results + rescan (≈1–10 min)",
                disabled=rising.update_running()):
     run_update()
@@ -1076,6 +1129,22 @@ def longterm_scores():
     return longterm.load()
 
 
+def stock_lesson(sym, r):
+    """What this stock's numbers mean, from the same figures the phone gets."""
+    lt, U, px = longterm_scores(), universe(), prices(sym)
+    lt = lt[lt.symbol == sym].iloc[0].to_dict() if len(lt) and (lt.symbol == sym).any() else longterm_check(sym)
+    if lt and (sym in teach.LENDERS or sym in longterm._financials()):
+        lt["fin"] = True
+    scan = U[U.symbol == sym].iloc[0].to_dict() if len(U) and (U.symbol == sym).any() else None
+    p, a = [], []
+    if len(px):
+        c = adjust_prices(px.close).ffill()
+        p, a = (list(x.iloc[::-5][:53][::-1]) for x in (c, c.rolling(200, min_periods=150).mean()))
+    qs = [[f"{pd.Timestamp(x.quarter_end):%b %y}", x.sales_cr, x.net_profit_cr] for x in quarters(sym).tail(9).itertuples()]
+    own = lambda k, alt: r.get(k) if pd.notna(r.get(k)) else (lt or {}).get(alt)
+    return teach.lesson(lt, scan, p, a, qs, own("pe", "pe"), r.get("roce"), own("market_cap_cr", "mcap"))
+
+
 @st.cache_data(ttl=3600)
 def longterm_check(sym):
     r = longterm.check(sym, longterm_scores())
@@ -1122,19 +1191,22 @@ def month_tab():
         facts = [("price when picked", f"₹{num(pk.price, 2)}"), ("buy", f"{qty} share{'s' if qty != 1 else ''}, ₹{spent:,.0f}"),
                  ("sell if it closes below", f"₹{num(pk.price * (1 - rising.STOP_PCT), 2)}"),
                  ("look again on", f"{pd.Timestamp(pk.date) + pd.Timedelta(days=rising.REVIEW_DAYS):%d %b %Y}")]
-        left_ = (f'<div class="lime">the stock for {m_name}</div><div class="name">{esc(pk.symbol)}</div><div class="soft">{esc(nm)}</div>'
-                 '<div class="facts">' + "".join(f'<div class="soft">{k}<b>{v_}</b></div>' for k, v_ in facts) + "</div>"
-                 + ('<div class="lime">✓ in your portfolio. nothing more to buy this month.</div>' if pk.symbol in held else "")
-                 + f'<div class="soft">picked on {pd.Timestamp(pk.date):%d %b} by the tested rule and fixed for the month. you decide, and you place the '
-                   'order yourself.</div>')
+        ticket = (f'<div class="tick"><b>{esc(pk.symbol)}</b> <span class="dim">{esc(nm)}</span></div>'
+                  '<div class="kv">' + "".join(f"<div><span>{k}</span>{v_}</div>" for k, v_ in facts) + "</div>"
+                  + ('<div class="note up">✓ in your portfolio. nothing more to buy this month.</div>' if pk.symbol in held else "")
+                  + f'<div class="note">picked on {pd.Timestamp(pk.date):%d %b} by the tested rule and fixed for the month. you decide, and you place '
+                    'the order yourself.</div>')
     else:
-        left_ = (f'<div class="lime">{m_name}</div><div class="name">No stock this month</div><div class="soft">nothing passed at ₹{stock_rs:,.0f} or less '
-                 'a share. put the whole amount in the index fund: waiting is part of the rule.</div>')
-    share = spent / p["amount"] * 100
-    show(f'<div class="hero"><div>{left_}</div><div><div><b>Where your ₹{p["amount"]:,} goes</b></div><div class="split">'
-         + (f'<div class="one lime" style="flex:{share:.0f}"><i></i><b>₹{spent:,.0f}</b>{esc(pk.symbol)}</div>' if qty else "")
-         + f'<div class="{"soft" if qty else "soft all"}" style="flex:{100 - share:.0f}"><i></i><b>₹{rest_rs:,.0f}</b>Nifty 500 (or Nifty 50) index fund</div>'
-           '</div></div></div>')
+        ticket = (f'<div class="tick"><b>no stock this month</b></div><div class="note">nothing passed at ₹{stock_rs:,.0f} or less a share. put the '
+                  'whole amount in the index fund: waiting is part of the rule.</div>')
+    c1, c2 = st.columns([3, 2], gap="large")
+    with c1:
+        sec(f"{m_name}: the stock", f"{status(r.status)} · steadiness {pk.score:.0f} of 100" if ok and live else "")
+        show(ticket)
+    with c2:
+        sec("your money this month", f'₹{p["amount"]:,}')
+        show(table(([dict(w=f"<b>{esc(pk.symbol)}</b> · {qty} share{'s' if qty != 1 else ''}", a=f"₹{spent:,.0f}")] if qty else [])
+                   + [dict(w="a Nifty 500 (or Nifty 50) index fund", a=f"₹{rest_rs:,.0f}")], [("w", "where"), ("a", "amount")], numeric={"a"}))
     if ok and live:
         why = [f"sales {pct(r.sales_yoy)} and profit {pct(r.pat_yoy)} against the same quarter last year",
                f"price {abs(r.off_high - 1):.0%} below its one-year high, and above its 200-day average",
@@ -1148,6 +1220,7 @@ def month_tab():
         for col, title, items, mark in zip(st.columns(2, gap="large"), ("why the rule picked it", "the main risk"), (why, risk),
                                            ('<span class="up">▲</span>', '<span class="dn">▼</span>')):
             show(f'<div class="sec"><b>{title}</b></div><ul class="pts">' + "".join(f"<li>{mark}<div>{x}</div></li>" for x in items) + "</ul>", col)
+    how("month")
     c1, c2 = st.columns(2, gap="large")
     with c1.expander("change my plan"):
         with st.form("plan"):
@@ -1186,10 +1259,12 @@ def month_tab():
                      r=pct(x.ret, 1), i=pct(x.nifty, 1), d=pct(x.ret - x.nifty, 1)) for x in rec.itertuples()],
                [("m", "month"), ("s", "stock"), ("p", "price then"), ("n", "now"), ("r", "stock"), ("i", "Nifty 500"), ("d", "difference")],
                numeric={"p", "n", "r", "i", "d"}))
+    how("picks")
     sec("does this rule work?", monthly.PROOF)
     show('<div class="panel"><div class="proof">' + "".join(
         f'<span>{esc(k)}</span><div><i class="{c}" style="width:{max(v, 0) * 4}%"></i>{t}</div>' for k, v, t, c in monthly.PROOF_BARS)
          + '</div><div class="note">it is one 3½-year period, and one stock can still halve.</div></div>')
+    how("works")
 
 
 with t_month:
@@ -1223,6 +1298,8 @@ with t_today:
                       ("stop", "stop −20%"), ("review", "6m review"), ("st", "status"), ("sig", "signal")],
                numeric={"qty", "buy", "last", "pnl", "stop"}))
     show('<div class="note">open trades only · add, sell or import trades and see your full record in <b>portfolio</b> (top right)</div>')
+
+    how("positions")
 
     # thesis health: the growth check when you bought vs now
     rows_t = []
@@ -1262,6 +1339,7 @@ with t_today:
                 for s, items in sorted(al["items"].items(), key=lambda kv: kv[0] not in set(pos.symbol)) for i in items]
         show(table(rows, [("sym", "symbol"), ("d", "date"), ("k", "type"), ("_wrap", "what")]) if rows
              else '<div class="empty">nothing worrying found</div>')
+        how("news")
 
     up = b[b.status.isin(["LEADER", "EMERGING"]) & ~b.industry.isin(excl)]
     changes = [("new on board", up[up.new.astype(bool) & (up.prev_status != "WAIT")]),
@@ -1285,6 +1363,7 @@ with t_today:
         show(table([dict(d=f"{r.date:%a %d %b}", sym=f"<b>{esc(r.symbol)}</b>",
                          w=status(why(r.symbol)) if why(r.symbol) in STATUS_C else f'<span class="am">{why(r.symbol)}</span>')
                     for r in cal.itertuples()], [("d", "date"), ("sym", "symbol"), ("w", "why")]))
+        how("results")
 
     near = b[b.symbol.isin(watch) & (b.status == "WAIT")].assign(gap=lambda d: d.trigger / d.close - 1)
     near = near[near.gap < .05].sort_values("gap")
@@ -1355,6 +1434,7 @@ with t_board:
                [("sym", "stock"), ("st", "label"), ("c", "price"), ("d", "1 day"), ("q", "results"),
                 ("s", "sales"), ("p", "profit"), ("cap", "capex"), ("pe", "P/E"), ("y", "1 year"), ("t", "trigger"), ("m", "size ₹ Cr"), ("sc", "steadiness")],
                numeric={"c", "d", "s", "p", "pe", "y", "t", "m", "sc"}))
+    how("board")
 
 # ---------------------------------------------------------------- breakouts
 @st.cache_data(ttl=300)
@@ -1386,6 +1466,12 @@ def box_trend(r):
             f'{e["won"]:.0%} of the time and hit the stop {e["stopped"]:.0%}<br>') if e else ""
 
 
+WARN = {"weak year": "its last 12 months were weaker than half of all liquid stocks. 55-day breakouts in such stocks trailed the average "
+                     "stock by 0.9% over 40 days in 2008–17 and by 2.3% in 2018–26",
+        "low delivery": "under 25% of the shares traded in the last 3 days were really delivered, so it is mostly day traders. 55-day "
+                        "breakouts like that trailed the average stock by 2.4% over 40 days since June 2023"}
+
+
 def breakout_card(r):
     ev = breakouts.evidence()["patterns"].get(r["pattern"], {})
     cls, gtxt = GRADE_TXT[r["grade"]]
@@ -1401,6 +1487,7 @@ def breakout_card(r):
          f'reward÷risk {num(r["reward_risk"], 1)}'
          f'{" · growth: <b>" + esc(str(gl).lower()) + "</b>" if isinstance(gl, str) else ""}<br>'
          f'{box_trend(r)}'
+         + "".join(f'<span class="dn">⚠ {w}</span>: {WARN[w]}<br>' for w in str(r.get("warning") or "").split(" · ") if w in WARN) +
          f'<span class="dim">{rec}</span></div>')
 
 
@@ -1438,11 +1525,13 @@ with t_bo:
                          s=esc(breakouts.SETUP[r.setup]), c=num(r.close, 2), t=num(r.trigger, 2),
                          gap=(f'<span class="dim">{-r.gap:.1%} above</span>' if r.gap < 0 else f"{r.gap:.1%} to go"), stp=num(r.stop, 2),
                          rk=f"{r.risk:.0%}", t1=num(r.target1, 2), rr=num(r.reward_risk, 1), vol=num(r.vol_ratio, 1),
-                         gl=status(r.growth_label) if isinstance(r.growth_label, str) else '<span class="dim">–</span>')
+                         gl=status(r.growth_label) if isinstance(r.growth_label, str) else '<span class="dim">–</span>',
+                         w=f'<span class="dn">⚠ {esc(r.warning)}</span>' if isinstance(getattr(r, "warning", None), str) else '<span class="dim">–</span>')
                     for r in v.head(n_show).itertuples()],
                    [("g", "grade"), ("sym", "symbol"), ("s", "setup"), ("c", "close"), ("t", "trigger"), ("gap", "gap"), ("stp", "stop"),
-                    ("rk", "risk"), ("t1", "target 1"), ("rr", "r÷r"), ("vol", "vol ×"), ("gl", "growth")],
+                    ("rk", "risk"), ("t1", "target 1"), ("rr", "r÷r"), ("vol", "vol ×"), ("gl", "growth"), ("w", "warning")],
                    numeric={"c", "t", "gap", "stp", "rk", "t1", "rr", "vol"}))
+        how("breakouts")
         sec("check a tip", "paste a stock tip from a group or a newsletter")
         txt = st.text_area("tip", height=140, label_visibility="collapsed",
                            placeholder="*RAYMOND - CMP 1130*\n*SUPPORT - 1060 (DCB)*\n*UPSIDE - 1185/1230+*")
@@ -1570,6 +1659,8 @@ def longterm_tab():
              'interest, falling knife, price crashed 50%+, many new shares, tiny or penny, loss-making — plus, live only, NSE\'s '
              'watch lists and serious filings (insolvency, forensic audit, SEBI orders…). this is a list of groups with better past '
              'odds, not a buy list: spread money over 5+ stocks, and read what each company does. research tool, not advice.</div>')
+
+        how("longterm")
 
     elif lv == "what the test found":
         show('<div class="kv">' + "".join(f"<div><span>{a}</span>{b}</div>" for a, b in [
@@ -1759,6 +1850,14 @@ with t_stock:
               ("building capacity", "Yes" if str(r.get("capex")) == "True" else "–"), ("buy trigger", num(r.get("trigger")))]
         show('<div class="kv">' + "".join(f"<div><span>{k}</span>{v_}</div>" for k, v_ in kv) + "</div>")
 
+        les = stock_lesson(sym, r)
+        sec("in short")
+        says(les, "short")
+        ans = [x[1] for x in les["good"] if x[1] is not None]
+        sec("does it have what a good stock has?", f"{ans.count(1)} of {len(ans)} · click a question to see why it matters · for learning: the count was never tested as a way to pick stocks")
+        nine(les)
+        how("good")
+
         # ---- company snapshot: what it does + verdicts, all from public data and our own scan (no AI, no tokens)
         if fd:
             pxs = prices(sym)
@@ -1798,6 +1897,8 @@ with t_stock:
                      "“rules” for the rule-based reason." if ai else "generate the AI brief below for verdicts that also "
                      "read the filings and news (one cached call).") + '</div>')
 
+            how("snapshot")
+
         # ---- how it was ranked: the exact rules (rising.RULES / classify) applied to this stock
         U = universe()
         urow = U[U.symbol == sym] if len(U) else U
@@ -1811,6 +1912,8 @@ with t_stock:
             e = rising.explain(ur, sb, pb)
             sec("how it was ranked", "the same rules and thresholds that build the board · hover a test name for what it means")
             show(viz.gate_path_html(e))
+            says(les, "why")
+            how("gates")
             if e["next"]:
                 show('<div class="meta" style="margin-bottom:.3rem">what would change it</div><div class="nx">' + "".join(
                     f'<div class="nxi {k}">{"▲" if k == "up" else "▼" if k == "down" else "◎"} {esc(a)}<span>{esc(w)}</span></div>'
@@ -1842,6 +1945,7 @@ with t_stock:
             with c2:
                 show(f'<div class="meta">where it stands among all {len(U):,} scanned stocks · dotted line = the threshold the rule uses</div>')
                 st.plotly_chart(viz.crowd_strips(U, ur), width="stretch", config=PLOT)
+                how("crowd")
         else:
             sec("how it was ranked", "not scanned — it fails an entry condition before the gates")
             # the exact numbers the scan used (data/entry.csv, written by rising.scan)
@@ -1865,8 +1969,10 @@ with t_stock:
                  'the next update re-fetches it.</div>')
 
         price_chart(sym, r)
+        says(les, "price")
+        how("price")
         if fd:
-            growth_story(fd)
+            growth_story(fd, les)
         else:
             show('<div class="note">no fundamentals page found for this symbol</div>')
 
@@ -1921,6 +2027,8 @@ with t_cmp:
             show('<div class="note">sales/profit growth = last 12 months vs the 12 before · margin = last 4 quarters · '
                  'capacity coming = potential sales from plants under construction</div>')
 
+        how("compare")
+
         sec("growth race", "quarterly sales, indexed to 100 at the start — who is compounding faster?")
         series = {}
         for s, f in data.items():
@@ -1936,6 +2044,7 @@ with t_cmp:
         if margins:
             show('<div class="meta">operating margin % · quarterly</div>', c2)
             c2.plotly_chart(viz.compare_lines(margins, suffix="%"), width="stretch", config=PLOT)
+        how("race")
     else:
         show('<div class="empty">pick at least two stocks</div>')
 
@@ -1952,6 +2061,7 @@ with t_sec:
     st.plotly_chart(viz.themes_treemap(b), width="stretch", config=PLOT)
     show('<div class="note">many rising names in one industry = a theme with a tailwind (like telecom for STLTECH / HFCL). '
          'green boxes are already moving; pale ones are growing but not yet noticed.</div>')
+    how("themes")
     sec("by industry")
     show(table([dict(i=esc(i), n=r.n, l=r.l, e=r.e, w=r.w, h=r.h,
                      m3=pct(r.m3), sy=pct(r.sy), _wrap=esc(r.names))
@@ -1972,6 +2082,8 @@ with t_fil:
     show(table([dict(d=f"{pd.Timestamp(x.date):%d %b}", sym=f"<b>{esc(x.symbol)}</b>",
                      st=status(x.stt) if isinstance(x.stt, str) else "", c=esc(x.category).lower(), _wrap=esc(clip(x.headline, 130)))
                 for x in fl.head(300).itertuples()], [("d", "date"), ("sym", "symbol"), ("st", "status"), ("c", "type"), ("_wrap", "headline")]))
+
+    how("filings")
 
 # ---------------------------------------------------------------- watchlist
 with t_watch:
@@ -2014,6 +2126,8 @@ with t_hist:
         st.plotly_chart(viz.scoreboard(rows), width="stretch", config=PLOT)
         show('<div class="note">tall green bars above the grey "everything else" bar = the labels picked better than the market. '
              '3 years (results from Jun 2023 to Mar 2026): a rally, the 2024–25 fall and the recovery. still one cycle — the live record below is the real test.</div>')
+
+        how("backtest")
 
     # ---- rules sandbox: change any threshold, see today's board and the backtest re-run instantly
     if rising.SEASONS_FILE.exists():
@@ -2076,3 +2190,4 @@ with t_hist:
                          c0=num(r.c0), c=num(r.close), ret=pct(r.ret, 1)) for i, r in d.iterrows()],
                    [("sym", "symbol"), ("f", "first seen"), ("n", "scans"), ("st", "label then"), ("sn", "label now"),
                     ("c0", "price then"), ("c", "price now"), ("ret", "since")], numeric={"n", "c0", "c", "ret"}))
+        how("live")

@@ -253,10 +253,25 @@ def grade(setup, pattern, touches, growth_label):
     return "C"
 
 
+def liquid(d):
+    return len(d) >= 140 and (d.close * d.volume).iloc[-60:].median() >= MIN_TURNOVER
+
+
+def warning(setup, rank12, delivery):
+    """Two signs that made 55-day breakouts do worse (swing lab): a weak year (2008-17, 2018-24 and 2025-26) and low
+    delivery (delivery data only since mid-2023)."""
+    out = []
+    if rank12 < .5:
+        out.append("weak year")
+    if setup.endswith("_break") and delivery < 25:  # tested on the breakout itself, so not shown before one
+        out.append("low delivery")
+    return " · ".join(out)
+
+
 def scan_one(args):
     sym, d, tg = args
     dd = d.set_index("date")[["open", "high", "low", "close", "volume"]]
-    if len(dd) < 140 or (dd.close * dd.volume).iloc[-60:].median() < MIN_TURNOVER:
+    if not liquid(dd):
         return []
     last = float(dd.close.iloc[-1])
     trend = float(dd.close.iloc[-22] / dd.close.iloc[-251] - 1) if len(dd) > 250 else np.nan  # 12 months, skipping the last one
@@ -355,6 +370,16 @@ def scan(log=print):
     lab = pd.read_csv(board)[["symbol", "status"]] if board.exists() else pd.DataFrame(columns=["symbol", "status"])
     sc = sc.merge(lab[lab.status != "BROKE"].rename(columns={"status": "growth_label"}), on="symbol", how="left")
     sc["grade"] = [grade(a, b, c, d) for a, b, c, d in zip(sc.setup, sc.pattern, sc.touches, sc.growth_label)]
+    rank12 = pd.Series({s: g.close.iloc[-1] / g.close.iloc[-253] for s, g in data.items()
+                        if liquid(g) and len(g) > 252}).rank(pct=True)  # full 12-month return among liquid stocks, as tested
+    c = open_db()
+    try:  # share of traded shares really delivered, average of the last 3 days
+        dl = c.execute("""select i.symbol, avg(d.delivery_pct) v from daily_market d join instruments i using (isin) where d.trade_date in
+                          (select distinct trade_date from daily_market order by 1 desc limit 3) group by 1""").df().set_index("symbol").v
+    finally:
+        c.close()
+    sc["delivery"] = sc.symbol.map(dl)
+    sc["warning"] = [warning(a, b, d) for a, b, d in zip(sc.setup, sc.symbol.map(rank12), sc.delivery)]
     sc = sc.assign(strong=(sc.pattern == "box") & (sc.trend > TREND)).sort_values(
         ["grade", "strong", "pattern", "gap"], ascending=[True, False, True, True]).drop(columns="strong")
     sc.pipe(save_csv, OUT, index=False)

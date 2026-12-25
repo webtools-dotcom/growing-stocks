@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Rising</title>
+<style>
+@font-face { font-family: mono; src: url(mono.ttf); }
+@font-face { font-family: mono; font-weight: 700; src: url(mono-bold.ttf); }
+:root { --text: #d6d3c4; --dim: #8d8a7c; --line: #2a2b24; --hair: #1a1b16; --soft: #11120e; --amber: #d9a54b; --green: #93b874; --red: #cf7462; --blue: #7d9db6; --hot: #d4805a; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { background: #000; }
+body { margin: 0 auto; max-width: 600px; padding: 0 16px 90px; background: #000; color: var(--text); font: 14px/1.6 mono, ui-monospace, monospace;
+  font-variant-ligatures: none; font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100%; overflow-wrap: break-word; }
+b, h1 { font-weight: 700; }
+button, input { font: inherit; color: inherit; background: none; border: 0; padding: 0; border-radius: 0; }
+button { text-align: left; } a { color: var(--blue); text-decoration: none; }
+:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px; }
+header { position: sticky; top: 0; z-index: 2; background: #000; margin: 0 -16px; padding: 12px 16px 8px; border-bottom: 1px solid var(--line); }
+header > div { display: flex; justify-content: space-between; align-items: center; }
+header b { letter-spacing: .14em; } header button { min-height: 36px; padding: 0 0 0 18px; color: var(--dim); }
+header button.on { color: var(--amber); } header small { display: block; color: var(--dim); font-size: 12px; }
+nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; background: #000; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+@media (max-height: 600px) { body:has(input:focus) nav { display: none; } } /* the keyboard is open: leave the room to the page */
+nav div { display: flex; max-width: 600px; margin: 0 auto; }
+nav button { flex: 1; min-height: 54px; text-align: center; color: var(--dim); font-size: 13px; border-top: 2px solid transparent; margin-top: -1px; }
+nav button.on { color: var(--amber); border-color: var(--amber); }
+.sub { display: flex; gap: 20px; overflow-x: auto; margin: 4px -16px 0; padding: 0 16px; scrollbar-width: none; }
+.sub button { min-height: 44px; color: var(--dim); white-space: nowrap; } .sub .on { color: var(--amber); }
+h2 { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0 12px; font-size: 12px; font-weight: 400; color: var(--dim); margin: 30px 0 4px;
+  padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h2 span { letter-spacing: .12em; text-transform: uppercase; }
+h1 { font-size: 24px; line-height: 1.2; margin: 18px 0 2px; letter-spacing: .04em; }
+p { margin: 10px 0; } .note { color: var(--dim); font-size: 13px; }
+.dim { color: var(--dim); } .up { color: var(--green); } .dn { color: var(--red); } .am, .LEADER { color: var(--amber); }
+.EMERGING { color: var(--green); } .WAIT { color: var(--blue); } .HOT { color: var(--hot); } .BROKE { color: var(--red); }
+/* a word you can tap */
+.w { border-bottom: 1px dotted var(--dim); line-height: 1.35; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 14px; width: 100%; min-height: 44px; padding: 8px 0; border-bottom: 1px solid var(--hair); }
+.row > :last-child { text-align: right; flex-shrink: 0; max-width: 60%; } .row .m { display: flex; gap: 8px; }
+.row small { display: block; color: var(--dim); font-size: 12px; line-height: 1.45; }
+button.row:active, .item:active { background: var(--soft); }
+.pts { list-style: none; margin: 6px 0; padding: 0; } .pts li { display: flex; gap: 10px; padding: 5px 0; } .pts li > span:first-child { flex-shrink: 0; }
+.flag { border-left: 2px solid var(--red); padding: 4px 0 4px 12px; margin: 14px 0; } .flag.warn { border-color: var(--amber); }
+.bar { height: 6px; background: var(--line); margin-top: 6px; position: relative; } .bar i { display: block; height: 100%; background: var(--green); }
+.btn { border: 1px solid var(--line); min-height: 44px; padding: 0 16px; } .btn.main { border-color: var(--amber); color: var(--amber); width: 100%; text-align: center; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; } .chips button { border: 1px solid var(--line); min-height: 40px; padding: 0 12px; color: var(--dim); } .chips .on { border-color: currentColor; color: var(--text); }
+input { width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid var(--line); font-size: 16px; } input::placeholder { color: var(--dim); }
+label { display: block; color: var(--dim); font-size: 13px; margin-top: 14px; }
+details { border-bottom: 1px solid var(--line); } summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; color: var(--dim); cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; } summary::after { content: "+"; font-size: 18px; } details[open] > summary::after { content: "−"; } details > :not(summary) { margin-bottom: 12px; }
+.how { border: 0; margin: 6px 0 0; } .how summary { min-height: 40px; font-size: 13px; } .how p, .about p { margin: 0 0 8px; } .thumb { border-left: 2px solid var(--amber); padding-left: 12px; color: var(--text); }
+.ask summary { color: var(--text); padding: 8px 0; gap: 12px; } .ask .m { display: flex; gap: 10px; } .ask small { display: block; color: var(--dim); font-size: 13px; line-height: 1.45; } .ask small b { color: var(--text); font-weight: 400; } .ask > div { padding-left: 18px; }
+.lesson summary { color: var(--text); min-height: 50px; }
+svg { display: block; width: 100%; touch-action: pan-y; } svg text { font: 11px mono, monospace; fill: var(--dim); }
+#sheet { position: fixed; inset: 0; z-index: 3; background: rgba(0, 0, 0, .7); display: none; align-items: flex-end; } #sheet.on { display: flex; }
+#sheet > div { width: 100%; max-width: 600px; margin: 0 auto; max-height: 82vh; overflow-y: auto; background: var(--soft); border-top: 1px solid var(--amber); padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); }
+#sheet h3 { margin: 0 0 8px; font-size: 16px; font-weight: 700; color: var(--amber); } #sheet .here { border-left: 2px solid var(--amber); padding-left: 12px; margin: 14px 0; }
+</style>
+</head>
+<body>
+<header><div><b>RISING</b><span><button data-go="learn">learn</button><button data-go="sync">sync</button></span></div><small id="asof"></small></header>
+<main id="main"></main>
+<nav><div><button data-go="month">month</button><button data-go="mine">mine</button><button data-go="find">find</button><button data-go="check">check</button><button data-go="record">record</button></div></nav>
+<div id="sheet" role="dialog" aria-modal="true"><div></div></div>
+<script>
+"use strict";
+/* ---------- the words: what each one means, and how to read it. tapped anywhere in the app */
+const WORDS = {
+  leader: ["leader", "A company whose sales and profit are growing fast, whose price is in an uptrend, and which has already risen 80–150% in a year.", "The growth is proven, but part of the rise has already happened."],
+  emerging: ["emerging", "Growth is strong and speeding up, the price is in an uptrend, but it has not yet risen 80% in a year.", "Often the earlier stage of a leader. Less proven, with less of the rise behind it."],
+  wait: ["wait", "The business is growing, but the price doesn't agree yet: it is below its 200-day average or too far under its yearly high.", "Watch only. It becomes emerging if it closes above its trigger price."],
+  hot: ["hot", "Still growing, but the price already rose more than 150% in a year.", "In the tests, stocks this hot hit the −20% stop more often than leaders (48% of the time against 32%). Shown so you know, not to chase."],
+  broke: ["broke", "It was on the list, and then its price trend broke.", "The reason for being on the list is gone, at least for now."],
+  strong: ["strong quarters", "How many of the last 3 quarters had both sales and profit up more than 15% against the same quarter a year before.", "One good quarter can be luck. Two or three is a pattern, so the rule needs at least 2."],
+  salesg: ["sales growth", "How much more the company sold in its latest quarter than in the same quarter a year ago.", "Compared with a year ago, not with last quarter, because many businesses have busy and quiet seasons."],
+  profitg: ["profit growth", "How much more profit it made in its latest quarter than in the same quarter a year ago.", "Profit rising faster than sales usually means it keeps more of each rupee it sells. A huge jump can also mean last year was unusually weak."],
+  qoq: ["quarters sales rose", "In how many of the last 3 quarters sales were higher than in the quarter just before.", "It checks that growth is still happening now, and is not only left over from last year."],
+  accel: ["speeding up", "Whether sales are growing faster now than they were two quarters ago.", "Prices often react to growth getting faster, more than to growth that is merely high."],
+  margin: ["operating margin", "How much of each ₹100 of sales is left after the running costs. Here: how many points it changed in a year.", "+2 points means the company keeps ₹2 more from every ₹100 it sells."],
+  avg200: ["200-day average", "The average closing price over the last 200 trading days, roughly 10 months. The dotted line on the chart.", "Above it, the long-term trend is up. Below it, most people who bought this year are losing money."],
+  high52: ["distance from the yearly high", "How far today's price is below its highest price in a year.", "The rule wants it within 15%. A stock far below its high usually fell for a reason."],
+  year: ["1-year rise", "How much the price changed over the last year.", "80% or more makes a growing stock a leader. Above 150% it is called hot."],
+  steady: ["steadiness", "A score from 0 to 100 that puts the list in order. Four parts, 25 points each: size of the company, calm daily price, shares really being taken home (delivery), and a rising margin.", "It doesn't say the stock will rise. In the tests, the steadiest growers hit the −20% stop far less often than the fastest ones."],
+  size: ["size", "What the whole company costs: share price times the number of shares, in ₹ crore. Also called market cap.", "Under ₹5,000 crore is commonly called small. Small companies move more, both ways."],
+  calm: ["calm price", "How small the stock's normal daily moves are, against the rest of the list.", "Calmer stocks touch the stop by accident less often."],
+  delivery: ["delivery", "The share of traded shares that buyers kept, instead of selling them again the same day.", "High delivery means people are buying to hold. Very low delivery is mostly day traders."],
+  pe: ["P/E", "Share price divided by yearly profit per share. At 40, you pay ₹40 for every ₹1 of yearly profit.", "Higher means people expect more growth. If the growth disappoints, an expensive stock falls harder. Compare it with similar companies, not with everything."],
+  roce: ["ROCE", "Return on capital employed: the yearly profit made on every ₹100 the business uses.", "15% or more is usually considered good."],
+  capex: ["building capacity", "Whether the company is putting serious money into new factories or equipment.", "It can mean more sales later. It can also mean debt, and waiting."],
+  trigger: ["trigger", "The price a stock must close above before the setup counts.", "Close, not touch: many moves during the day are gone by the evening."],
+  stop: ["stop", "The price where you accept that it didn't work and sell, decided before you buy. This app uses 20% below what you paid, at the day's close.", "It is insurance and it costs a little. In 578 past trades it lowered the average from +12.6% to +11.6%, but the worst trade went from −56% to −35%."],
+  review: ["6-month review", "Six months after buying, look again: the rule keeps the stock only if it is still a leader or emerging.", "It stops you from holding something forever just because you own it."],
+  index: ["index fund", "A fund that simply owns all the big companies of a list, like the Nifty 500.", "You can't pick wrong, and one company failing hardly matters. That is why half of the plan goes there."],
+  median: ["middle result", "Line up all results from worst to best and take the one in the middle. Also called the median.", "More honest than the average, which one huge winner can pull up."],
+  backtest: ["backtest", "Trying a rule on past data, using only what was known on each day.", "Good results in the past are a hint, not a promise. Rules can fit the past by luck."],
+  breakout: ["breakout", "The price closing above a level it couldn't get past before.", "They look exciting, but on their own they did worse than an average stock across 109,730 past cases."],
+  grade: ["grade", "How that kind of setup did in 20 years of history. A: a box breakout by a growing company. B: any box, or a long base tested 4 or more times. C: everything else.", "Even grade A was only about level with an average stock, from just 64 cases."],
+  box: ["box", "The price moved sideways in a narrow range for 26 weeks or more. The top of the box is the trigger.", "57% of past box breakouts made money, but they trailed the average stock by about 4%."],
+  base: ["long base", "A price level the stock reached 3 or more times over 3 or more years without closing above it.", "Like a lottery ticket: about half did little, a few went up a lot."],
+  weakyear: ["weak year", "Over 12 months this stock did worse than half of all actively traded stocks.", "Breakouts in such stocks trailed the average stock by 2.3% over the next 40 trading days (2018–2026)."],
+  lowdel: ["low delivery", "Under 25% of the traded shares were really kept by buyers in the last 3 days.", "These breakouts trailed the average stock by 2.4% over 40 trading days since June 2023."],
+  gap: ["gap", "How far the price still has to rise to reach the trigger, or how far above it already is.", "Buying far above the trigger means a bigger loss if it falls back."],
+  target: ["target", "The typical best gain of past breakouts of the same kind, before they failed or ran out of time.", "Not a promise: many never get there."],
+  cheap: ["cheap for its sales", "The company's total price compared with its yearly sales, ranked against all stocks. 10 of 100 means only 10% are cheaper.", "In the 5-year test, stocks cheap for their sales doubled more often than others bought the same day, in all 5 years."],
+  fscore: ["F-score", "Nine yes/no checks that a business got healthier over the last year: profit, cash, debt, margins and so on.", "6 or more is healthy. 3 or less is a warning."],
+  lumpy: ["one-off quarters", "Profit or sales that jump around, for example from selling land or one big order.", "Growth like that often doesn't repeat, so these are hidden at first."],
+  sector: ["hidden sectors", "Oil and gas, energy and IT are hidden at first, because wars, oil prices and foreign demand move them a lot.", "Nothing is wrong with each company. You can still open them."],
+  quarter: ["quarter", "Three months. Companies must publish their results every quarter, usually 45–60 days after it ends.", "New results are when labels change most."],
+  crore: ["crore", "₹1 crore is ₹1,00,00,000, or 10 million rupees.", "Company sales and sizes are shown in crore."]
+};
+
+/* ---------- lessons */
+const LESSONS = [
+  ["what is a good stock?", `<p>Three things at the same time:</p><ul class="pts">
+    <li><span class="am">1</span><span><b>A good business.</b> It sells more every year, makes real cash, uses money well (${t("roce", "ROCE")}) and has little debt.</span></li>
+    <li><span class="am">2</span><span><b>A fair price.</b> The best company in the country is a bad stock if you pay too much for it.</span></li>
+    <li><span class="am">3</span><span><b>A market that agrees.</b> The price is above its ${t("avg200", "200-day average")}: other people see it too.</span></li></ul>
+    <p>Most beginners stop at the first one. We tested it over 5 years: strong but <b>expensive</b> companies doubled 5 points <b>less</b> often than others bought the same day. <b>Healthy and cheap</b> ones doubled 7 to 11 points <b>more</b> often.</p>
+    <p>And even in the best group, about 1 in 6 still lost money. So a good stock is one with better odds, never a sure thing. That is why you own several.</p><p>Every stock page here asks nine questions about these three things. Read a few and you will start seeing the pattern yourself.</p>`],
+  ["what this app does", `<p>Every day it reads the prices and results of all companies on NSE and asks: <b>which ones are really growing, and does the price agree?</b></p>
+    <p>About 2,700 companies go in. A few dozen come out. It never says "buy": it shows you what passed, why, and how that kind of stock did in the past.</p>
+    <p>It looks about six months ahead. It can't see fraud, bad news tomorrow, or a market crash.</p>`],
+  ["how a stock gets on the list", `<p>It must pass gates, one after another:</p><ul class="pts">
+    <li><span class="am">1</span><span><b>growth</b>: ${t("strong", "strong quarters")}, ${t("salesg", "sales")} up over 20% and ${t("profitg", "profit")} up over 25%.</span></li>
+    <li><span class="am">2</span><span><b>acceleration</b>: growth is ${t("accel", "speeding up")}, or the ${t("margin", "margin")} is rising. Not needed for leaders.</span></li>
+    <li><span class="am">3</span><span><b>trend</b>: price above its ${t("avg200", "200-day average")} and within 15% of its ${t("high52", "yearly high")}.</span></li>
+    <li><span class="am">4</span><span><b>run-up</b>: how much it already rose decides which label it gets.</span></li></ul>
+    <p>Good results with a falling price fail. So does a rising price without results. Both have to agree.</p>`],
+  ["the five labels", `<ul class="pts"><li><span class="LEADER">leader</span><span>growing, already up 80–150% in a year</span></li><li><span class="EMERGING">emerging</span><span>growth speeding up, less than 80% up</span></li>
+    <li><span class="WAIT">wait</span><span>growing, but the price is still weak</span></li><li><span class="HOT">hot</span><span>up over 150%: late</span></li><li><span class="BROKE">broke</span><span>its trend broke</span></li></ul>
+    <p>A label is a description, not an order. It can change with the next results or the next bad week.</p>`],
+  ["reading a stock in two minutes", `<ul class="pts"><li><span class="am">1</span><span>Read <b>in short</b> at the top: business, price, market.</span></li>
+    <li><span class="am">2</span><span>Go through the nine questions. Start with the red ones.</span></li>
+    <li><span class="am">3</span><span>Look at the chart: is the line above the dotted ${t("avg200", "200-day average")}? Then the result bars: steady steps up are better than one tall bar.</span></li>
+    <li><span class="am">4</span><span>Check the ${t("pe", "P/E")} and the warnings. What could go wrong?</span></li>
+    <li><span class="am">5</span><span>Say in one sentence why you want it. If you can't, skip it.</span></li></ul><p>Tap any word with a dotted line under it to learn it.</p>`],
+  ["the monthly plan", `<p>Once a month the rule picks <b>one</b> stock: the steadiest leader or emerging one that fits your money. Part goes into it, the rest into an ${t("index", "index fund")}.</p>
+    <p>Why so little? Because fewer decisions means fewer mistakes, and because even a good rule is wrong very often. The index fund keeps one bad pick from hurting much.</p>
+    <p>The pick is fixed for the month and kept in the record forever, good or bad.</p>`],
+  ["when to sell", `<p>Decide it <b>before</b> you buy. The app's rule has two parts:</p><ul class="pts"><li><span class="dn">▼</span><span>it closes 20% below your price: sell. That is the ${t("stop", "stop")}.</span></li>
+    <li><span class="am">◎</span><span>six months pass: keep it only if it is still a leader or emerging. That is the ${t("review", "review")}.</span></li></ul>
+    <p>A 20% loss needs a 25% gain to recover. A 50% loss needs 100%. That is why the stop matters more than the pick.</p>`],
+  ["breakouts, honestly", `<p>A ${t("breakout", "breakout")} looks like the start of something. We checked 109,730 of them over 20 years: on their own they did <b>worse</b> than an average stock.</p>
+    <p>They did best when the company was also growing (${t("grade", "grade A")}), and worst in stocks with a ${t("weakyear", "weak year")} or ${t("lowdel", "low delivery")}. Use the list to learn to read charts, not as a reason to buy.</p>`],
+  ["money for 4–5 years", `<p>A different question needs a different list. For long holding, what helped in the tests was a <b>low price for the company's sales</b> and a healthy business, not a fast-rising price.</p>
+    <p>Spreading mattered even more: one stock lost money about 1 time in 5. Five stocks together: about 1 time in 25.</p>
+    <p class="note">Only companies still listed today are in that test, which makes it look a little better than it was.</p>`],
+  ["what small accounts forget", `<p><b>Costs.</b> A broker's fixed charges can be a few rupees or tens of rupees per trade. On ₹1,000 that can eat 2–7% before you earn anything. So trade rarely.</p>
+    <p><b>Results days.</b> Don't buy just before a result. Wait and see how the price reacts.</p><p><b>Tips.</b> If someone sends you a stock, open it here first and see which gate it fails.</p>`]
+];
+
+/* ---------- small helpers */
+let D = null, stack = [], cur = { go: "month" }, ctx = [];
+const $ = (s, e = document) => e.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const num = (x, d = 0) => x == null ? "–" : x.toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+const rs = x => x == null ? "–" : "₹" + num(x, x < 1000 ? 2 : 0);
+const plain = (x, d = 0) => x == null ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + num(Math.abs(x) * 100, d) + "%";
+const pct = (x, d = 0) => x == null ? '<span class="dim">–</span>' : `<span class="${x > 0 ? "up" : x < 0 ? "dn" : "dim"}">${plain(x, d)}</span>`;
+const day = s => s ? new Date(s + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "–";
+/* a tappable word; `here` = what it means for the stock being shown */
+function t(k, text, here) { return `<button class="w" data-w="${k}"${here ? ` data-c="${ctx.push(here) - 1}"` : ""}>${text}</button>`; }
+const label = l => l ? t(l.toLowerCase(), `<span class="${esc(l)}">${esc(l.toLowerCase())}</span>`) : '<span class="dim">not on the list</span>';
+const h2 = (a, b = "") => `<h2><span>${a}</span>${b ? `<em style="font-style:normal">${b}</em>` : ""}</h2>`;
+const row = (a, b, sub = "") => `<div class="row"><span>${a}${sub ? `<small>${sub}</small>` : ""}</span><span>${b}</span></div>`;
+const open = (s, b, sub = "", l = "") => `<button class="row" data-s="${esc(s)}"><span><b>${esc(s)}</b>${l}<small>${sub}</small></span><span>${b}</span></button>`;
+const about = (k, x, g) => `<details class="about" data-k="${k}"${localStorage.getItem("seen_" + k) ? "" : " open"}><summary>what am I looking at?</summary><div class="note"><p>${x}</p>${D.teach && D.teach.guide[g] ? tips(D.teach.guide[g]) : ""}</div></details>`;
+const LAB = l => l ? ` <span class="${esc(l)}" style="font-size:12px">${esc(l.toLowerCase())}</span>` : "";
+
+/* ---------- charts */
+function line(s) {
+  const p = s.p, a = s.a, W = 340, H = 170, v = [...p, ...a].filter(x => x != null);
+  if (v.length < 4) return "";
+  const lo = Math.min(...v), hi = Math.max(...v), X = i => 2 + i * (W - 4) / (p.length - 1), Y = y => 14 + (hi - y) / (hi - lo || 1) * (H - 32);
+  const path = q => { let d = "", pen = "M"; q.forEach((y, i) => { if (y == null) pen = "M"; else { d += pen + X(i).toFixed(1) + " " + Y(y).toFixed(1); pen = "L"; } }); return d; };
+  const first = p.find(x => x != null), last = p[p.length - 1], c = last >= first ? "var(--green)" : "var(--red)";
+  return `<svg viewBox="0 0 ${W} ${H}" data-p="${p.join()}" role="img" aria-label="price over one year"><path d="${path(a)}" fill="none" stroke="var(--dim)" stroke-dasharray="2 3"/>
+    <path d="${path(p)}" fill="none" stroke="${c}" stroke-width="1.6"/><line y1="10" y2="${H - 16}" stroke="var(--amber)" visibility="hidden"/>
+    <text x="0" y="9">${rs(hi)}</text><text x="0" y="${H - 3}">${rs(lo)}</text><text x="${W}" y="9" text-anchor="end" class="read">1 year · drag to read</text></svg>`;
+}
+function bars(q, k, name) {
+  const v = q.map(x => x[k]), W = 340, H = 96, hi = Math.max(0, ...v.filter(x => x != null)), lo = Math.min(0, ...v.filter(x => x != null)), w = W / q.length, z = 14 + hi / (hi - lo || 1) * (H - 32);
+  const g = q.map((x, i) => { const y = x[k]; if (y == null) return ""; const h = Math.max(1, Math.abs(y) / (hi - lo || 1) * (H - 32));
+    return `<rect x="${i * w + 2}" y="${y >= 0 ? z - h : z}" width="${w - 4}" height="${h}" fill="${y < 0 ? "var(--red)" : i === q.length - 1 || i === q.length - 5 ? "var(--amber)" : "#3b3d34"}"/>` +
+      (i % 2 === (q.length - 1) % 2 ? `<text x="${i * w + w / 2}" y="${H - 3}" text-anchor="middle">${x[0]}</text>` : ""); }).join("");
+  const now = v[v.length - 1], old = v[v.length - 5];
+  return `<div class="row" style="border:0;min-height:0;padding:10px 0 2px"><span>${name}</span><span>${now == null ? "–" : `₹${num(now)} Cr`} ${old > 0 && now != null ? pct(now / old - 1) : ""}</span></div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${name} by quarter">${g}</svg>`;
+}
+
+/* ---------- screens */
+const TK = ["strong", "salesg", "profitg", "qoq", "accel", "margin", "avg200", "high52", "year", "hot"];
+const val = (x, f) => x == null ? "–" : f === "pct" ? plain(x) : f === "pts" ? (x > 0 ? "+" : x < 0 ? "−" : "") + num(Math.abs(x), 1) + " pts" : num(x);
+const need = () => `<p style="margin-top:28px">No market data on this phone yet.</p><p class="note">Copy it from your computer once. After that everything works offline, wherever you are.</p><button class="btn main" data-go="sync">connect to my computer</button>
+  <p class="note" style="margin-top:24px">You can start with <button class="w" data-go="learn">learn</button>: it needs no data.</p>`;
+
+/* ---------- the teacher: the computer wrote what each stock's numbers mean (teach.py); this only fills them in */
+const md = x => esc(x).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+const fill = (k, a) => md((D.teach.say[k] || "").replace(/\{(\d)\}/g, (_, i) => a[i] ?? ""));
+const mark = v => `<span class="${v > 0 ? "up" : v < 0 ? "dn" : "am"}">${v > 0 ? "▲" : v < 0 ? "▼" : "•"}</span>`;
+const say = (s, k) => D.teach && s && s.say && s.say[k] ? `<ul class="pts">${s.say[k].map(x => `<li>${mark(x[1])}<span>${fill(x[0], x.slice(2))}</span></li>`).join("")}</ul>` : "";
+const tips = g => `<p>${esc(g[1])}</p><p class="thumb"><span class="am">remember</span> ${esc(g[2])}</p>`;
+const how = k => { const g = D.teach && D.teach.guide[k]; return g ? `<details class="how"${localStorage.getItem("brief") ? "" : " open"}><summary>how to read this</summary><div class="note"><p>${esc(g[0])}</p>${tips(g)}</div></details>` : ""; };
+const nine = s => (s.say.good || []).map(([k, v, x, ...a]) => { const [q, w] = D.teach.good[k]; return `<details class="ask"><summary><span class="m">${v == null ? '<span class="dim">?</span>' : v > 0 ? '<span class="up">✓</span>' : v < 0 ? '<span class="dn">✗</span>' : '<span class="am">~</span>'}<span>${esc(q)}<small>${fill(x, a)}</small></span></span></summary><div class="note"><b>why it matters</b><br>${esc(w)}</div></details>`; }).join("");
+const brief = () => `<button class="btn" data-brief style="margin-top:20px">${localStorage.getItem("brief") ? "show all explanations" : "I know these now: fold the explanations"}</button>`;
+
+const S = {
+  month() {
+    const p = D.picks[D.picks.length - 1], fresh = p && p.m === D.asof.slice(0, 7), s = p && p.s && D.stocks[p.s];
+    let o = about("month", `One visit a month is enough. The app's rule picks one growing, steady stock that fits your money. The rest goes to an ${t("index", "index fund")}. You decide, and you place the order yourself.`, "month");
+    if (!p || !fresh) return o + `<div class="flag warn">This month's pick isn't on the phone yet. Open Rising on your computer, then sync.</div>` + this._picks();
+    if (!p.s) o += h2(day(p.on), "") + "<h1>no stock</h1><p>Nothing passed at your price this month. The rule says: put the whole amount in the index fund. Waiting is part of it.</p>";
+    else {
+      const each = D.plan.amount * D.plan.share / 100, q = Math.floor(each / p.p), spent = q * p.p, live = s && (s.l === "LEADER" || s.l === "EMERGING");
+      if (!live) o += `<div class="flag">${esc(p.s)} has changed since it was picked: it is now ${s && s.l ? esc(s.l.toLowerCase()) : "off the list"}. If you haven't bought it, the rule says use the index fund this month.</div>`;
+      o += h2(new Date(p.on).toLocaleDateString("en-GB", { month: "long", year: "numeric" }) + ": the stock") + `<h1 class="am">${esc(p.s)}</h1><div class="dim">${esc(s && s.n)}</div>`
+        + row("price when picked", rs(p.p), day(p.on)) + row("your part", `${q} share${q === 1 ? "" : "s"}, ₹${num(spent)}`) + row("the rest: " + t("index", "index fund"), "₹" + num(D.plan.amount - spent))
+        + row(t("stop", "sell if it closes below"), rs(p.p * (1 - D.stop))) + row(t("review", "look again on"), day(new Date(new Date(p.on).getTime() + 182 * 864e5).toISOString().slice(0, 10)))
+        + (D.teach && s && s.say && s.say.why ? h2("why, in plain words") + say(s, "why") : "") + `<button class="btn" data-s="${esc(p.s)}" style="margin-top:10px">everything about ${esc(p.s)}</button>`;
+      if (p.sk) o += `<details style="margin-top:18px"><summary>ranked higher, but passed over</summary><div class="note">${p.sk.split("; ").map(esc).join("<br>")}</div></details>`;
+    }
+    const bad = D.mine.filter(m => m.al.some(a => a[0] !== "WARN"));
+    o += h2("what you own", `${D.mine.length} stocks`) + (bad.length ? bad.map(m => open(m.s, `<span class="dn">${m.al.find(a => a[0] !== "WARN")[0].toLowerCase()}</span>`, esc(m.al.find(a => a[0] !== "WARN")[1]))).join("") : '<p class="note">No rule asks for anything today.</p>');
+    o += this._picks() + h2("does this rule work?") + D.bars.map(b => `<div style="margin:12px 0"><div class="row" style="border:0;min-height:0;padding:0"><span>${esc(b[0])}</span><span>${esc(b[2])}</span></div><div class="bar"><i style="width:${Math.max(0, b[1]) * 4}%;background:${b[3] === "best" ? "var(--amber)" : b[3] === "index" ? "var(--blue)" : "var(--dim)"}"></i></div></div>`).join("")
+      + `<p class="note">${esc(D.proof)} It is one period, and one stock can still halve.</p>` + how("works");
+    return o;
+  },
+  _picks() {
+    return h2("how the picks are doing") + (D.picks.filter(p => p.s).map(p => open(p.s, pct(p.now / p.p - 1, 1), `${p.m} · Nifty 500 over the same days ${plain(p.ni, 1)}`)).join("") || '<p class="note">No picks yet.</p>') + how("picks");
+  },
+  mine() {
+    const v = D.mine.reduce((a, m) => a + m.q * m.c, 0), c = D.mine.reduce((a, m) => a + m.q * m.b, 0);
+    let o = about("mine", `What you own, and whether one of the app's two exit rules was reached: the ${t("stop", "stop")} at −20%, or the ${t("review", "6-month review")}. It only reports the rule. Trades are added on the computer.`, "mine");
+    if (!D.mine.length) o += '<p class="note">No open trades. Add them in Portfolio on your computer, then sync.</p>';
+    else o += h2("open positions") + `<h1>₹${num(v)}</h1><div>${pct(v / c - 1, 1)} <span class="dim">on ₹${num(c)} invested</span></div><div style="height:10px"></div>` + D.mine.map(m => {
+      const a = m.al[0];
+      return open(m.s, `${pct(m.c / m.b - 1, 1)}<small>${rs(m.c)}</small>`, `${num(m.q)} at ${rs(m.b)} · stop ${rs(m.stop)}<br>${a ? `<span class="${a[0] === "EXIT" ? "dn" : "am"}">${a[0].toLowerCase()}</span> ${esc(a[1])}` : `no alert · review ${day(m.rev)}`}`, LAB((D.stocks[m.s] || {}).l));
+    }).join("") + how("positions");
+    if (D.news.length) o += h2("news & red flags", "last 14 days") + D.news.map(n => `<div class="row"><span><b>${esc(n[0])}</b> <span class="dim">${esc(n[1])}</span><br>${/^https:/.test(n[3]) ? `<a href="${esc(n[3])}" target="_blank" rel="noopener">${esc(n[2])}</a>` : esc(n[2])}</span></div>`).join("") + how("news");
+    if (D.results.length) o += h2("results coming up") + D.results.map(r => open(r[0], day(String(r[1]).slice(0, 10)))).join("") + how("results");
+    const w = D.watch.filter(s => D.stocks[s]);
+    if (w.length) o += h2("watchlist") + w.map(s => list(s)).join("");
+    return o;
+  },
+  find() {
+    const sub = cur.sub || "board";
+    return `<div class="sub">${["board", "breakouts", "long-term", "themes"].map(x => `<button data-go="find" data-sub="${x}" class="${x === sub ? "on" : ""}">${x}</button>`).join("")}</div>` + F[sub]();
+  },
+  check() {
+    return `<label for="q">name or symbol</label><input id="q" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="for example TITAN" value="${esc(cur.q || "")}"><div id="hits"></div>`
+      + about("check", "Look up any stock that trades enough to be scanned, on the list or not. If a friend sends you a tip, start here.", "good");
+  },
+  stock() {
+    const n = cur.s, s = D.stocks[n], T = s.t, mine = D.mine.find(m => m.s === n), bo = D.bo.filter(b => b.s === n), W = WORDS[(s.l || "").toLowerCase()];
+    let o = `<button data-back class="dim" style="min-height:44px">‹ back</button><h1>${esc(n)}</h1><div class="dim">${esc(s.n)}</div>
+      <div class="row" style="border:0;padding-bottom:0"><span style="font-size:19px">${rs(s.c)}</span><span>${s.d != null ? pct(s.d, 1) + ' <span class="dim">last day</span>' : ""}</span></div>
+      <div>${label(s.l)}${s.i ? ` <span class="dim">· ${esc(s.i)}</span>` : ""}</div>`;
+    if (!D.teach) o += '<div class="flag warn">The explanations come with fresh data: sync once with the newest Rising on your computer.</div>';
+    if (s.hid) o += `<p class="note am">Hidden on the board: ${esc(s.hid)}.</p>`;
+    if (s.say && s.say.short) o += h2("in short") + say(s, "short");
+    if (mine) o += h2("your trade") + `<div class="flag warn">You own ${num(mine.q)} at ${rs(mine.b)}: ${pct(mine.c / mine.b - 1, 1)}<br><span class="note">${mine.al.length ? mine.al.map(a => esc(a[1])).join("<br>") : `no alert · ${t("stop", "stop")} ${rs(mine.stop)} · ${t("review", "review")} ${day(mine.rev)}`}</span></div>` + how("mine");
+    if (s.say && D.teach) { const g = s.say.good, yes = g.filter(x => x[1] > 0).length, all = g.filter(x => x[1] != null).length;
+      o += h2("does it have what a good stock has?", `${yes} of ${all}`) + nine(s) + '<p class="note">Tap a question to see why it matters. The count is for learning: it was never tested as a way to pick stocks.</p>' + how("good"); }
+    if (s.p) o += h2("what the price is saying") + line(s) + `<p class="note">Solid: price each week. Dotted: ${t("avg200", "200-day average")}.</p>` + say(s, "price") + how("price");
+    if (s.q && s.q.length > 1) o += h2("what the results are saying", t("crore", "₹ crore")) + bars(s.q, 1, "sales") + bars(s.q, 2, "profit") + `<p class="note">The two amber bars are the same ${t("quarter", "quarter")}, a year apart.</p>` + say(s, "quarters") + how("quarters");
+    o += h2("what it costs, and how big it is") + row(t("pe", "P/E", s.pe ? `${esc(n)}: you pay ₹${num(s.pe, 1)} for each ₹1 of yearly profit.` : ""), num(s.pe, 1)) + (s.roce != null ? row(t("roce", "ROCE", `${esc(n)} makes ₹${num(s.roce)} a year on every ₹100 it uses.`), num(s.roce) + "%") : "") + row(t("size", "company size"), s.mc ? `₹${num(s.mc)} Cr` : "–")
+      + (s.tr ? row(t("trigger", "trigger"), rs(s.tr)) : "") + (s.i !== undefined ? row(t("capex", "building capacity"), s.cap ? "yes" : "no") : "") + say(s, "numbers") + how("numbers");
+    if (T) {
+      o += h2("what the app's rule says") + (W ? `<p>${label(s.l)}: ${W[1]}</p>` : "<p>Not on the list: at least one test below fails.</p>") + say(s, "why") + how("why");
+      let k = 0;
+      o += h2("the four gates", "tap a word to learn it") + D.gates.map((g, i) => {
+        const rows = g.tests.map(x => { const [v, nd, ok] = T[k], w = TK[k++], hot = w === "hot";
+          return row(`<span class="m"><span class="${i === 3 ? "dim" : ok ? "up" : "dn"}">${i === 3 ? "·" : ok ? "✓" : "✗"}</span> ` + t(w, esc(x.name), `${esc(n)}: ${val(v, x.fmt)}. ${i === 3 ? (hot ? "Hot above " : "Leader above ") : "The rule needs "}${x.fmt === "n" && i !== 3 ? "at least " : i === 3 ? "" : "more than "}${val(nd, x.fmt)}.`) + "</span>", val(v, x.fmt), i === 3 ? `${hot ? "hot" : "leader"} above ${val(nd, x.fmt)}` : `needs ${x.fmt === "n" ? "≥" : ">"} ${val(nd, x.fmt)}`); }).join("");
+        return `<p style="margin:16px 0 0" class="am">${i + 1} ${esc(g.name)}</p>${rows}`; }).join("") + how("gates");
+    } else o += '<p class="note">This stock wasn\'t scanned for growth: it trades too little, or its recent results are missing.</p>';
+    if (s.nx && s.nx.length) o += h2("what would change its label") + s.nx.map(x => `<div class="flag ${x[0] === "down" ? "" : "warn"}"${x[0] === "up" ? ' style="border-color:var(--green)"' : ""}>${esc(x[1])}<br><span class="note">${esc(x[2])}</span></div>`).join("") + how("next");
+    if (s.sc != null) o += h2(t("steady", "steadiness")) + `<h1>${num(s.sc)} <span class="dim" style="font-size:14px">of 100</span></h1>` + [["size", "bigger company"], ["calm", "calmer price"], ["delivery", "shares taken home"], ["margin", "margin rising"]].map((x, i) =>
+      `<div style="margin:10px 0"><div class="row" style="border:0;min-height:0;padding:0"><span>${t(x[0], x[1])}</span><span>${num(s.parts[i])} <span class="dim">/ 25</span></span></div><div class="bar"><i style="width:${(s.parts[i] || 0) * 4}%"></i></div></div>`).join("") + how("steady");
+    if (bo.length) o += h2("chart pattern") + bo.map(b => bcard(b)).join("") + how("pattern");
+    if (s.lt) { const L = s.lt, T = D.tiers[L.t - 1];
+      o += h2("for 4–5 years") + (T ? `<p><b>${esc(T.n)}</b>: ${esc(T.d)}.</p><p>Of past stocks in this group, <b>${num(T.up * 100)}% doubled</b> in 5 years and <b>${num(T.lost * 100)}% lost money</b>. That is ${num(Math.abs(T.upv) * 100)} points ${T.upv >= 0 ? "more" : "less"} doubling than stocks bought the same day.</p>` : '<p class="note">In none of the tested groups.</p>')
+        + row(t("cheap", "price for its sales"), L.ps == null ? "–" : `${Math.max(1, Math.round(L.ps * 100))} of 100`, "1 = cheapest") + row(t("fscore", "F-score"), L.f == null ? "–" : `${L.f} of 9`) + how("long"); }
+    return o + brief() + '<p class="note" style="margin-top:28px">A research tool, not advice.</p>';
+  },
+  record() {
+    const T = Object.fromEntries(D.test.map(x => [x[0], x]));
+    return about("record", `Does any of this work? Two answers: a ${t("backtest", "backtest")} on the past, and what really happened to every stock after it first showed up here.`)
+      + h2("past test", "bought at results, held 6 months") + ["LEADER", "EMERGING", "WAIT", "HOT", "everything else"].filter(k => T[k]).map(k => row(k === "everything else" ? "everything else" : label(k), `${pct(T[k][2])}<small>${num(T[k][3] * 100)}% went up</small>`, `about ${num(T[k][1])} stocks a season · worst 1 in 10: ${plain(T[k][4])} or lower`)).join("")
+      + `<p class="note">${t("median", "Middle result")}, averaged over the results seasons since June 2023. One market cycle, so treat it as a hint.</p>` + how("backtest")
+      + h2("live, since first seen", `${D.seen.length} stocks`) + (() => { const r = D.seen.map(x => x[4]).filter(x => x != null).sort((a, b) => a - b); return r.length ? `<p>Middle result so far: ${pct(r[r.length >> 1], 1)}. ${num(r.filter(x => x > 0).length / r.length * 100)}% are up.</p>` : ""; })() + how("live")
+      + D.seen.slice(0, cur.all ? 1e4 : 40).map(x => open(x[0], pct(x[4], 1), `${day(x[1])} · ${x[2].toLowerCase()} → ${x[3] ? x[3].toLowerCase() : "off the list"}`)).join("") + (cur.all || D.seen.length <= 40 ? "" : '<button class="btn" data-all style="margin-top:14px">show all</button>');
+  },
+  learn() {
+    return `<h1>learn</h1><p class="note">${LESSONS.length} short lessons, then every word the app uses.</p>` + (D ? `<button class="btn main" data-any>practise: open a random stock and read it</button>${brief()}` : "") + LESSONS.map((l, i) => `<details class="lesson"><summary>${i + 1}. ${l[0]}</summary><div>${l[1]}</div></details>`).join("")
+      + h2("all words") + Object.keys(WORDS).sort((a, b) => WORDS[a][0].localeCompare(WORDS[b][0])).map(k => `<button class="row" data-w="${k}"><span>${WORDS[k][0]}</span><span class="dim">+</span></button>`).join("");
+  },
+  sync() {
+    const web = location.protocol !== "file:";
+    return `<h1>sync</h1><p class="note">Copies the latest data from Rising on your computer. Both must be on the same Wi-Fi. It never goes through the internet.</p>
+      <p class="note">On the computer: open Rising, then <b>settings</b>, and switch on the phone link. It shows the two things to type here.</p>
+      <form id="f"><label for="ad">address</label><input id="ad" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="192.168.1.5:8765" value="${esc(localStorage.getItem("ad") || (web ? location.host : ""))}">
+      <label for="co">code</label><input id="co" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="8 letters" value="${esc(localStorage.getItem("co") || "")}"><div style="height:16px"></div><button class="btn main">get the data</button></form><div id="msg" role="status"></div>
+      ${D ? `<p class="note">On this phone now: prices of ${day(D.asof)}, copied ${esc(D.sent)}.</p>` : ""}${web ? '<p class="note" style="margin-top:24px">On Android? <a href="rising.apk">Download the app</a>, so it also works away from home.</p>' : ""}
+      ${D ? '<button class="btn" data-wipe style="margin-top:24px">delete the data from this phone</button>' : ""}`;
+  }
+};
+const list = s => { const r = D.stocks[s]; return open(s, `${rs(r.c)}<small>${r.y != null ? plain(r.y) + " in a year" : ""}</small>`, esc(r.n || ""), LAB(r.l)); };
+const bcard = b => row("setup", esc(b.k), `${t("grade", "grade " + esc(b.g))}`) + row(t("trigger", "trigger"), rs(b.tr), b.gap < 0 ? `already ${num(-b.gap * 100, 1)}% above` : `${num(b.gap * 100, 1)}% to go`) + row(t("stop", "stop"), rs(b.stop), `risk ${num(b.risk * 100)}%`) + row(t("target", "typical target"), rs(b.t1))
+  + (b.w ? `<div class="flag">${b.w.split(" · ").map(w => t(w === "weak year" ? "weakyear" : "lowdel", "⚠ " + esc(w))).join(" ")}</div>` : "")
+  + (D.boev[b.pt] ? `<p class="note">${num(D.boev[b.pt].n)} past ${t(b.pt === "base" ? "base" : "box", esc(b.pt))} breakouts: ${num(D.boev[b.pt].won * 100)}% made money, ${num(D.boev[b.pt].stop * 100)}% hit the stop, ${plain(D.boev[b.pt].vs, 1)} against a typical stock.</p>` : "");
+const F = {
+  board() {
+    const f = cur.f || "all", hid = cur.hid, on = Object.entries(D.stocks).filter(([, s]) => s.sc != null || s.l === "BROKE"), cnt = l => on.filter(([, s]) => s.l === l).length, O = ["LEADER", "EMERGING", "WAIT", "HOT", "BROKE"];
+    const v = on.filter(([, s]) => (f === "all" ? s.l === "LEADER" || s.l === "EMERGING" : s.l === f) && (hid || !s.hid)).sort((a, b) => O.indexOf(a[1].l) - O.indexOf(b[1].l) || b[1].sc - a[1].sc);
+    const left = on.filter(([, s]) => (f === "all" ? s.l === "LEADER" || s.l === "EMERGING" : s.l === f) && s.hid).length;
+    return about("board", `${D.funnel.listed ? num(D.funnel.listed) + " listed companies went in." : ""} These passed the growth and trend gates. Leaders first, then the ${t("steady", "steadiest")}. Green numbers: sales and profit against the same quarter last year.`, "board")
+      + `<div class="chips"><button data-f="all" class="${f === "all" ? "on" : ""}">leader + emerging</button>${O.map(l => `<button data-f="${l}" class="${l} ${f === l ? "on" : ""}">${l.toLowerCase()} ${cnt(l)}</button>`).join("")}</div>`
+      + (f !== "all" ? `<p class="note">${WORDS[f.toLowerCase()][1]} ${WORDS[f.toLowerCase()][2]}</p>` : "")
+      + v.map(([n, s]) => open(n, `${rs(s.c)}<small>steady ${num(s.sc)}</small>`, `${s.t ? `sales ${pct(s.t[1][0])} · profit ${pct(s.t[2][0])}<br>` : ""}${esc(s.i || s.n)}`, LAB(s.l) + (s.new ? ' <span class="am" style="font-size:12px">new</span>' : ""))).join("")
+      + (v.length ? "" : '<p class="note">None today.</p>') + (left ? `<button class="btn" data-hid style="margin-top:14px">${hid ? "hide" : "show"} ${left} left out</button><p class="note">Left out at first: ${t("sector", "some sectors")}, ${t("lumpy", "one-off quarters")} and very small companies.</p>` : "");
+  },
+  breakouts() {
+    return about("bo", `Stocks at or near a ${t("breakout", "breakout")}, with a ${t("grade", "grade")} from 20 years of history. On their own, breakouts did worse than an average stock. ${t("weakyear", "⚠")} marks the kinds that did worst.`, "breakouts")
+      + D.bo.map(b => open(b.s, `${rs(b.c)}<small>${b.gap < 0 ? num(-b.gap * 100, 1) + "% above" : num(b.gap * 100, 1) + "% to go"}</small>`, esc(b.k) + (b.w ? ` <span class="dn">⚠ ${esc(b.w)}</span>` : ""), ` <span class="${b.g === "A" ? "up" : "am"}" style="font-size:12px">${esc(b.g)}</span>`)).join("")
+      + '<p class="note">Grades A and B. The weaker C setups, and the pattern charts, are on the computer.</p>';
+  },
+  "long-term"() {
+    const k = cur.t || 1, g = D.tiers[k - 1], v = Object.entries(D.stocks).filter(([, s]) => s.lt && s.lt.t === k && (cur.warn || !s.lt.w.length)).sort((a, b) => (b[1].lt.n || 0) - (a[1].lt.n || 0) || a[1].lt.ps - b[1].lt.ps);
+    return about("lt", `For money you'd leave alone for 4–5 years. Every stock sits in the best group it qualifies for. The odds come from following 1,075 companies for 5 years. Spreading over 5 stocks mattered more than the group.`, "longterm")
+      + `<div class="chips">${D.tiers.map((x, i) => `<button data-t="${i + 1}" class="${i + 1 === k ? "on" : ""}">${i + 1}. ${esc(x.n)}</button>`).join("")}</div><p>${esc(g.d)}.</p>`
+      + row("doubled in 5 years", num(g.up * 100) + "%", `${plain(g.upv)} against stocks bought the same day`) + row("lost money", num(g.lost * 100) + "%", `with 5 such stocks: ${num(g.five * 100, 1)}%`)
+      + h2("stocks", String(v.length)) + v.slice(0, cur.all ? 1e4 : 40).map(([n, s]) => open(n, `${rs(s.c)}<small>${s.pe ? "P/E " + num(s.pe) : "loss"}</small>`, `cheaper than ${num(100 - Math.max(1, s.lt.ps * 100))}% for its sales · F-score ${num(s.lt.f)}${s.lt.w.length ? `<br><span class="dn">${s.lt.w.map(esc).join(", ")}</span>` : ""}`)).join("")
+      + (cur.all || v.length <= 40 ? "" : `<button class="btn" data-all style="margin-top:14px">show all ${v.length}</button>`) + `<button class="btn" data-warn style="margin-top:14px">${cur.warn ? "hide" : "show"} stocks with warnings</button>`;
+  },
+  themes() {
+    const g = {};
+    for (const [n, s] of Object.entries(D.stocks)) if (s.sc != null && s.l !== "BROKE") (g[s.i || "unclassified"] ||= []).push([n, s]);
+    const mid = a => { a = a.filter(x => x != null).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null; };
+    return about("th", "Which industries hold many growing companies at once. That can mean real demand behind it. The number on the right is the middle 3-month price change of those stocks.", "themes")
+      + Object.entries(g).sort((a, b) => (a[0] === "unclassified") - (b[0] === "unclassified") || b[1].length - a[1].length).map(([i, v]) => `<details><summary><span>${esc(i)} <span class="dim">${v.length}</span></span><span style="margin-left:auto;padding-right:12px">${pct(mid(v.map(x => x[1].m3)))}</span></summary><div>${v.sort((a, b) => b[1].sc - a[1].sc).map(x => list(x[0])).join("")}</div></details>`).join("");
+  }
+};
+
+/* ---------- moving around */
+function draw(top = true) {
+  ctx = [];
+  const free = cur.go === "learn" || cur.go === "sync";
+  if (cur.go === "stock" && D && !D.stocks[cur.s]) cur = { go: "check" };
+  try { $("#main").innerHTML = D || free ? S[cur.go]() : need(); }
+  catch (e) { console.error(e); $("#main").innerHTML = '<p>This page couldn\'t be shown. The data on the phone may be from another version of Rising: sync again.</p><button class="btn main" data-go="sync">sync</button>'; }
+  document.querySelectorAll("nav button, header button").forEach(b => b.classList.toggle("on", b.dataset.go === (cur.go === "stock" ? cur.from : cur.go)));
+  const old = D && (Date.now() - new Date(D.asof)) / 864e5 > 5;
+  $("#asof").innerHTML = D ? `prices of ${day(D.asof)}${old ? ' · <span class="am">getting old, sync again</span>' : " · research tool, not advice"}` : "no data yet";
+  if (cur.go === "check") hits();
+  if (top) scrollTo(0, 0);
+}
+function go(n) { stack.push([cur, scrollY]); if (stack.length > 50) stack.shift(); cur = n; draw(); }
+function back() {
+  if ($("#sheet").classList.contains("on")) { close(); return true; }
+  if (!stack.length) return false;
+  const [c, y] = stack.pop(); cur = c; draw(false); scrollTo(0, y); return true;
+}
+let was = null;
+function close() { $("#sheet").classList.remove("on"); was && was.isConnected && was.focus(); }
+function tell(k, c) {
+  const w = WORDS[k]; if (!w) return;
+  was = document.activeElement;
+  $("#sheet > div").innerHTML = `<h3>${w[0]}</h3><p>${w[1]}</p>${c != null && ctx[c] ? `<p class="here">${ctx[c]}</p>` : ""}<p class="dim">${w[2]}</p><button class="btn main" data-close>got it</button>`;
+  $("#sheet").classList.add("on"); $("#sheet .btn").focus({ preventScroll: true });
+}
+function hits() {
+  const q = $("#q").value.trim().toUpperCase(), all = Object.entries(D.stocks); cur.q = $("#q").value;
+  const m = q ? all.filter(([n, s]) => n.includes(q) || (s.n || "").toUpperCase().includes(q)).sort((a, b) => b[0].startsWith(q) - a[0].startsWith(q) || (b[1].mc || 0) - (a[1].mc || 0)).slice(0, 25) : [];
+  $("#hits").innerHTML = q ? m.map(x => list(x[0])).join("") || '<p class="note">Not found. Very small or newly listed companies may be missing.</p>' : `<p class="note">${num(all.length)} stocks on this phone.</p>`;
+}
+async function sync(ad, co) {
+  const msg = x => { const m = $("#msg"); if (m) m.innerHTML = `<p>${x}</p>`; }, stop = new AbortController(), timer = setTimeout(() => stop.abort(), 90000);
+  ad = ad.trim().replace(/^https?:\/\//, "").replace(/\/+$/, ""); if (!ad.includes(":")) ad += ":8765";
+  if (!/^[\w.-]+:\d+$/.test(ad)) return msg('<span class="dn">That address doesn\'t look right. Copy it exactly as the computer shows it.</span>');
+  msg("Asking your computer. The first time after an update can take a minute…");
+  try {
+    const r = await fetch(`http://${ad}/sync`, { method: "POST", body: co.trim(), signal: stop.signal }), x = await r.text();
+    if (!r.ok) return msg(`<span class="dn">${esc(x)}</span>`);
+    const d = JSON.parse(x); localStorage.removeItem("data"); localStorage.setItem("data", x); localStorage.setItem("ad", ad); localStorage.setItem("co", co.trim()); D = d; stack = []; cur = { go: "month" }; draw();
+  } catch (e) {
+    msg(e.name === "QuotaExceededError" ? '<span class="dn">This phone has no room for the data.</span>' : '<span class="dn">Couldn\'t reach your computer.</span><br><span class="note">Check that Rising is open there, that both use the same Wi-Fi, and that Windows allowed it on private networks.</span>');
+  } finally { clearTimeout(timer); }
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (e.target.id === "sheet") return close(); if (!b) return;
+  const d = b.dataset, flip = x => { Object.assign(cur, x); draw(false); };
+  if ("close" in d) close(); else if (d.w) { e.preventDefault(); tell(d.w, d.c); } else if ("back" in d) back();
+  else if (d.go) go({ go: d.go, sub: d.sub }); else if (d.s) { if (D.stocks[d.s]) go({ go: "stock", s: d.s, from: cur.go === "stock" ? cur.from : cur.go }); }
+  else if ("brief" in d) { const y = scrollY; localStorage.getItem("brief") ? localStorage.removeItem("brief") : localStorage.setItem("brief", 1); draw(false); scrollTo(0, Math.min(y, document.body.scrollHeight)); }
+  else if ("any" in d) { const a = Object.keys(D.stocks).filter(k => D.stocks[k].say && D.stocks[k].say.good.every(x => x[1] != null) && D.stocks[k].q && D.stocks[k].p); if (a.length) go({ go: "stock", s: a[Math.random() * a.length | 0], from: "learn" }); }
+  else if (d.f) flip({ f: d.f }); else if (d.t) flip({ t: +d.t, all: false }); else if ("hid" in d) flip({ hid: !cur.hid }); else if ("all" in d) flip({ all: true }); else if ("warn" in d) flip({ warn: !cur.warn });
+  else if ("wipe" in d) { if (confirm("Delete the data from this phone? You can sync again any time.")) { localStorage.clear(); D = null; stack = []; draw(); } }
+});
+document.addEventListener("toggle", e => { if (e.target.matches && e.target.matches(".about") && !e.target.open) localStorage.setItem("seen_" + e.target.dataset.k, 1); }, true);
+document.addEventListener("submit", e => { e.preventDefault(); sync($("#ad").value, $("#co").value); });
+document.addEventListener("input", e => { if (e.target.id === "q") hits(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+document.addEventListener("pointermove", e => {
+  const g = e.target.closest && e.target.closest("svg[data-p]"); if (!g) return;
+  const p = g.dataset.p.split(","), r = g.getBoundingClientRect(), i = Math.max(0, Math.min(p.length - 1, Math.round((e.clientX - r.left) / r.width * (p.length - 1)))), x = 2 + i * 336 / (p.length - 1), l = $("line", g), w = p.length - 1 - i;
+  l.setAttribute("x1", x); l.setAttribute("x2", x); l.setAttribute("visibility", "visible"); $(".read", g).textContent = `${rs(p[i] === "" ? null : +p[i])} · ${w ? w + " week" + (w > 1 ? "s" : "") + " ago" : "now"}`;
+});
+try { D = JSON.parse(localStorage.getItem("data")); } catch (e) { D = null; }
+draw();
+</script>
+</body>
+</html>

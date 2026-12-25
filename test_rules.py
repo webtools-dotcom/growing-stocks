@@ -192,3 +192,48 @@ _doc = (_t("RevenueFromOperations", 9e9, "FourD") + _t("RevenueFromOperations", 
 assert parse_xbrl(_doc) == (100.0, 15.0, 15.0, 10.0), parse_xbrl(_doc)
 assert parse_xbrl(_t("InterestEarned", 5) + _t("ProfitLossForPeriod", 5)) is None
 print("older filings ok")
+
+from breakouts import warning  # noqa: E402
+assert warning("box_break", .3, 20) == "weak year · low delivery"
+assert warning("box_near", .8, 20) == "" and warning("box_break", .8, 25) == ""
+assert warning("line_break", float("nan"), float("nan")) == ""  # a young stock or missing delivery data: no claim
+print("breakout warnings ok")
+
+# the phone link: closed until switched on, needs the code, hands out nothing but its own files, stops after too many guesses
+import tempfile  # noqa: E402
+from pathlib import Path  # noqa: E402
+from urllib.error import HTTPError  # noqa: E402
+from urllib.request import urlopen  # noqa: E402
+
+import phone  # noqa: E402
+
+
+def _ask(path, code=None):
+    try:
+        with urlopen(f"http://127.0.0.1:8798{path}", data=code, timeout=10) as r:
+            return r.status
+    except HTTPError as e:
+        return e.code
+
+
+with tempfile.TemporaryDirectory() as _d:
+    phone.STATE, phone.payload, phone.time.sleep = Path(_d) / "phone.json", lambda: dict(ok=1), lambda s: None
+    _code = phone.state()["code"].encode()
+    assert len(_code) == 8 and not phone.state()["on"] and phone.start(8798)
+    assert _ask("/sync", _code) == 403  # off
+    phone.save_json(phone.STATE, {**phone.state(), "on": True})
+    assert _ask("/") == 200 and _ask("/.env") == _ask("/../.env") == _ask("/data/trades.csv") == 404
+    assert _ask("/sync", b"wrong") == 403 and _ask("/sync", _code) == 200
+    phone.Link.wrong = phone.MAX_WRONG
+    assert _ask("/sync", _code) == 403
+    phone.stop()
+print("phone link ok")
+
+# the teacher: every sentence gets the numbers it needs, every section it is asked for exists, nothing is said without data
+import re  # noqa: E402
+import teach  # noqa: E402
+teach.demo()
+_app, _page = (Path(__file__).with_name("app.py").read_text(encoding="utf-8"), (Path(__file__).parent / "android" / "index.html").read_text(encoding="utf-8"))
+_used = set(re.findall(r'how\("(\w+)"', _app + _page))
+assert _used and _used <= set(teach.GUIDES), _used - set(teach.GUIDES)
+print("teacher ok")

@@ -30,16 +30,17 @@ growing *and* whose share price agrees, and explains each one with simple charts
 2. [Install and first run](#install-and-first-run)
 3. [Your daily routine (10 minutes)](#your-daily-routine-10-minutes)
 4. [A tour of the app, screen by screen](#a-tour-of-the-app-screen-by-screen)
-5. [Updating the app](#updating-the-app)
-6. [How a stock gets picked](#how-a-stock-gets-picked)
-7. [Does it actually work? The proof](#does-it-actually-work-the-proof)
-8. [When to sell: the exit rule](#when-to-sell-the-exit-rule)
-9. [Words used in the app](#words-used-in-the-app)
-10. [Your data and privacy](#your-data-and-privacy)
-11. [Optional extras](#optional-extras)
-12. [Common questions and problems](#common-questions-and-problems)
-13. [Honest limits](#honest-limits)
-14. [For developers](#for-developers)
+5. [On your phone](#on-your-phone)
+6. [Updating the app](#updating-the-app)
+7. [How a stock gets picked](#how-a-stock-gets-picked)
+8. [Does it actually work? The proof](#does-it-actually-work-the-proof)
+9. [When to sell: the exit rule](#when-to-sell-the-exit-rule)
+10. [Words used in the app](#words-used-in-the-app)
+11. [Your data and privacy](#your-data-and-privacy)
+12. [Optional extras](#optional-extras)
+13. [Common questions and problems](#common-questions-and-problems)
+14. [Honest limits](#honest-limits)
+15. [For developers](#for-developers)
 
 ---
 
@@ -267,6 +268,10 @@ Every setup gets:
   during the day trigger too many false exits.
 - **Targets 1 and 2**: the typical and the good result of past breakouts of the same kind, not a guess.
 - **Reward ÷ risk**: how much you could make compared with how much you could lose.
+- **Warnings** (⚠), for two signs that made breakouts do worse. **Weak year**: the stock did worse than half of
+  all liquid stocks over 12 months. **Low delivery**: under 25% of the shares traded were really delivered, so it
+  is mostly day traders. In a separate test on 55-day breakouts, both kinds trailed the average stock by more than
+  2% over the next 40 trading days in recent years (weak year 2018–2026, low delivery since June 2023).
 
 Pick any stock from **Chart a setup** to see the chart with the pattern, trigger, stop and targets drawn on it.
 Long bases use a monthly chart and can go back up to 16 years:
@@ -368,6 +373,15 @@ A map of industries sized by how many growing companies they have, coloured by h
 
 ### Check a stock
 
+**The page teaches while it shows.** At the top, three lines sum up the business, the price and the market. Then nine
+questions a good stock should pass (does it sell more every year, is the profit real cash, is the price fair…), each
+answered from that company's own numbers. Click one to see why it matters.
+
+Under every chart and table come the same two things: **what it says** about this stock, and **how to read it**, with one
+line worth remembering. Once you know them, fold them all with **Settings** → *explain every section in plain words*.
+The number of good answers is for learning. It was never tested as a way to pick stocks.
+
+
 #### Stock: one company, fully explained
 
 Type any NSE symbol, on the list or not.
@@ -462,8 +476,27 @@ Want a stock kept out of the portfolio (for example shares you got in an IPO quo
 
 ### Settings
 
-Choose an AI provider and paste your own key (optional, see below). Market data never needs a key. It also shows which
+Turn the explanations under each section on or off, and connect your phone. Choose an AI provider and paste your own key (optional, see below). Market data never needs a key. It also shows which
 version of the app you have.
+
+---
+
+## On your phone
+
+The same app, made for a small screen: the same five places, the same labels, the same numbers and the same explanations
+under every section. Any word with a dotted line under it can be tapped to learn what it means. **learn** has short
+lessons, every word the app uses, and a button that opens a random stock to practise on.
+
+Your computer still does the work. The phone copies the result over your own Wi-Fi and keeps it, so the Android app works
+anywhere afterwards. Trades and settings stay on the computer.
+
+1. On the computer: **Settings** → switch on **let my phone copy the data over Wi-Fi**. If Windows asks, allow private
+   networks only.
+2. On the phone, on the same Wi-Fi, open the address it shows in the browser.
+3. **Android:** tap **sync**, then **Download the app**, and install it. Android warns about apps from outside the Play
+   Store, because this one comes from your own computer.
+   **iPhone:** use the page in the browser. It needs your computer to be on when you open it.
+4. In **sync**, type the address and the code, then **get the data**. Sync again whenever you want newer prices.
 
 ---
 
@@ -658,7 +691,10 @@ at the same six-month horizon.
 - Public websites are read politely: one request at a time, with pauses. Please respect each site's terms; this
   is for personal research.
 - About once an hour while it's open, the app asks GitHub for the number of the newest version. Nothing about you is sent.
-- The app only opens on your own computer (`localhost`). Other devices on your Wi-Fi can't see it.
+- The app itself only opens on your own computer (`localhost`). The one exception is the phone link, if you use it:
+- The phone link is **off** until you switch it on. While it's on and Rising is open, a phone on your Wi-Fi that has the
+  code can copy the market data and your open positions, never your keys. It isn't encrypted, so use it on your home
+  Wi-Fi, not on a public one.
 - Files are saved safely (written to a temporary file first, then swapped in), so a power cut in the middle of an
   update can't corrupt them.
 
@@ -799,6 +835,9 @@ flowchart TD
 | `exit_backtest.py` | The exit-rule test |
 | `test_rules.py` | Self-checks for the rules, the explainer, price adjustment, the freshness banner, update tracking and the long-history join |
 | `installer/` | The Windows installer: [Inno Setup](https://jrsoftware.org/isinfo.php) script and its tests, built by `.github/workflows/installer.yml` |
+| `teach.py` | The explanations: how to read each section, and the sentences built from a stock's own numbers. Both apps show these |
+| `phone.py` | What the phone shows, and the link that sends it over your Wi-Fi |
+| `android/` | The phone app: one page (`index.html`), a small Android wrapper, and `build.py`, which makes `rising.apk` |
 | `updater.py` | One-click app updates: finds a newer release, backs up, installs, checks it starts, or puts the old version back |
 | `config.py` / `safeio.py` / `settings.py` | Paths and database access, crash-safe file writing, AI provider and key storage |
 | `launch.pyw` / `make_shortcut.py` / `daily_update.bat` | App window, desktop shortcut, scheduled update |
@@ -841,7 +880,8 @@ periods. The breakout grades come from a separate 20-year study of 109,730 break
 ### Releasing a new version
 
 1. Set `VERSION` in `updater.py` to the new number and commit it.
-2. Run `python test_rules.py` and `python test_updater.py`.
+2. Run `python android/build.py` if you have Android Studio (same signing key every time, or phones refuse the update), and
+   commit `android/rising.apk`. Then run `python test_rules.py` and `python test_updater.py`.
 3. Push, then create a **draft** GitHub release tagged `v` + that number, for example `v1.4.0`.
 4. Run `gh workflow run installer.yml` (or use the Actions page). It builds the Windows installer, installs and tests it on a clean
    computer, and adds it to the draft.
