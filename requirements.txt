@@ -1,12 +1,15 @@
-streamlit>=1.61
-pandas>=2.2
-numpy>=1.26
-duckdb>=1.1
-plotly>=5.24
-requests>=2.32
-beautifulsoup4>=4.12
-lxml>=5.2
-python-dotenv>=1.0
-pypdf>=5.0
+# upper limits: a new major version of a package can break the app (DuckDB 2 did). raise them after testing
+streamlit==1.61.1  # exact: the app's look depends on its page structure
+pandas>=2.2,<4
+numpy>=1.26,<3
+duckdb>=1.1,<2
+plotly>=5.24,<7
+requests>=2.32,<3
+beautifulsoup4>=4.12,<5
+lxml>=5.2,<7
+python-dotenv>=1.0,<2
+pypdf>=5.0,<7
+openpyxl>=3.1,<4  # Excel tradebooks: .xlsx
+xlrd>=2,<3  # and .xls
 litellm==1.105.1  # pinned: supply-chain risk, upgrade deliberately
-keyring>=25
+keyring>=25,<26

@@ -14,3 +14,4 @@ __pycache__/
 *.py[cod]
 .claude/
 .playwright-mcp/
+installer/build/

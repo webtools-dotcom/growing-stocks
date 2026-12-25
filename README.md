@@ -66,6 +66,27 @@ Three promises it keeps:
 
 ## Install and first run
 
+### Windows: the installer (easiest)
+
+1. Open the [latest release](https://github.com/webtools-dotcom/growing-stocks/releases/latest) and download
+   **Rising-Stocks-Setup.exe** (under "Assets").
+2. Double-click it and click **Install**. You don't need Python, git or admin rights. It needs Windows 10 or 11 (64-bit)
+   and about 2 GB of free space.
+3. Open **Rising Stocks** from the desktop, then click **Update data** at the top right. The first time takes around 30 minutes (see
+   [step 5 below](#with-python-windows-mac-linux)).
+
+**"Windows protected your PC"?** Windows shows this for new apps that haven't paid for a signing certificate. Click
+**More info → Run anyway**, but only if you downloaded the file from this GitHub page. The installer is
+[built on GitHub from this code](.github/workflows/installer.yml), in the open. If you'd rather not, use the Python way below.
+
+New versions install with the app's own [Update button](#updating-the-app). To remove the app, use Windows **Settings → Apps**. Your trades,
+notes and prices stay in `%LocalAppData%\Programs\Rising Stocks\app\data` until you delete that folder.
+
+**Already using a Python copy?** You don't need to switch. If you want to, install, close the app, then copy your old `data` folder
+over the one at that path. The installer also replaces an existing "Rising Stocks" desktop shortcut.
+
+### With Python (Windows, Mac, Linux)
+
 You need **Python 3.11 or newer**, about **1 GB of free disk space** and an internet connection.
 If you don't have Python, install it from [python.org](https://www.python.org/downloads/) and tick
 "Add Python to PATH" during setup.
@@ -455,7 +476,7 @@ again by itself. It takes a few minutes, mostly for checking the new version sta
 - **Your data stays as it is.** Updates only replace the app's own files, never the `data/` folder or `.env`. A copy of your
   trades, notes, watchlist, plan and track record is saved in `data/backups/` first, just in case.
 - **If anything goes wrong, the version you had is put back**, and the app tells you why.
-- It works whether you used `git clone` or downloaded the ZIP. If you changed the app's own files in a git copy, it stops
+- It works whether you used the installer, `git clone` or the ZIP. If you changed the app's own files in a git copy, it stops
   and tells you instead of overwriting them. In a ZIP copy, the replaced files are kept in `data/backups/`.
 - Close other Rising windows first.
 
@@ -777,6 +798,7 @@ flowchart TD
 | `research.py` | The 3-year study behind the labels and the steadiness score |
 | `exit_backtest.py` | The exit-rule test |
 | `test_rules.py` | Self-checks for the rules, the explainer, price adjustment, the freshness banner, update tracking and the long-history join |
+| `installer/` | The Windows installer: [Inno Setup](https://jrsoftware.org/isinfo.php) script and its tests, built by `.github/workflows/installer.yml` |
 | `updater.py` | One-click app updates: finds a newer release, backs up, installs, checks it starts, or puts the old version back |
 | `config.py` / `safeio.py` / `settings.py` | Paths and database access, crash-safe file writing, AI provider and key storage |
 | `launch.pyw` / `make_shortcut.py` / `daily_update.bat` | App window, desktop shortcut, scheduled update |
@@ -820,7 +842,10 @@ periods. The breakout grades come from a separate 20-year study of 109,730 break
 
 1. Set `VERSION` in `updater.py` to the new number and commit it.
 2. Run `python test_rules.py` and `python test_updater.py`.
-3. Push, then publish a GitHub release tagged `v` + that number, for example `v1.4.0`.
+3. Push, then create a **draft** GitHub release tagged `v` + that number, for example `v1.4.0`.
+4. Run `gh workflow run installer.yml` (or use the Actions page). It builds the Windows installer, installs and tests it on a clean
+   computer, and adds it to the draft.
+5. Publish the draft.
 
 The button shows up in everyone's app within about an hour of publishing. Drafts and pre-releases never show it.
 

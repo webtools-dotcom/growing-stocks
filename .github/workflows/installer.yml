@@ -1,0 +1,91 @@
+# Builds the Windows installer, installs it on a clean PC, tests it, then adds it to the draft release for this version.
+# Start it from the Actions page, or:  gh workflow run installer.yml
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [installer]  # try a build without touching the release
+
+permissions:
+  contents: read
+
+env:
+  PYTHON: 3.13.17
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get a private Python with the app's packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          Invoke-WebRequest "https://www.nuget.org/api/v2/package/python/$env:PYTHON" -OutFile python.zip
+          Expand-Archive python.zip nuget
+          New-Item -ItemType Directory installer/build | Out-Null
+          Move-Item nuget/tools installer/build/python
+          $py = "$PWD/installer/build/python/python.exe"
+          & $py -m ensurepip --upgrade
+          & $py -m pip install --disable-pip-version-check --no-compile -r requirements.txt
+          & $py -m pip check
+          Copy-Item installer/sitecustomize.py installer/build/python/Lib/site-packages/
+          git archive -o app.zip HEAD -- . ':!docs' ':!installer' ':!.github'
+          Expand-Archive app.zip installer/build/app
+          # compiled here so the first start is quick; unchecked-hash stays valid whatever time zone it is installed in
+          $PSNativeCommandUseErrorActionPreference = $false  # some packages ship test files that don't compile on purpose
+          & $py -m compileall -q -j 0 --invalidation-mode unchecked-hash installer/build/python/Lib
+          exit 0
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $v = [regex]::Match((Get-Content updater.py -Raw), '(?m)^VERSION = "([\d.]+)"').Groups[1].Value
+          & $iscc /Q "/DVersion=$v" installer/rising.iss
+          Get-Item installer/build/Rising-Stocks-Setup.exe | Format-List Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rising-Stocks-Setup
+          path: installer/build/Rising-Stocks-Setup.exe
+          compression-level: 0
+
+  test:
+    needs: build
+    runs-on: windows-latest  # a fresh computer
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Rising-Stocks-Setup
+      - name: Install, open, update, reinstall, uninstall
+        shell: pwsh
+        run: ./installer/test_installer.ps1 ./Rising-Stocks-Setup.exe
+
+  release:
+    needs: test
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Rising-Stocks-Setup
+      - name: Add it to the draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = [regex]::Match((Get-Content updater.py -Raw), '(?m)^VERSION = "([\d.]+)"').Groups[1].Value
+          $draft = gh release view "v$v" --json isDraft -q .isDraft
+          if ($draft -ne 'true') { throw "there is no draft release v$v (a published release is never changed)" }
+          gh release upload "v$v" Rising-Stocks-Setup.exe --clobber
+          if ($LASTEXITCODE) { throw 'upload failed' }
