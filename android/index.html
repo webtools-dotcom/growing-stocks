@@ -22,7 +22,8 @@ header > div { display: flex; justify-content: space-between; align-items: cente
 header b { letter-spacing: .14em; } header button { min-height: 36px; padding: 0 0 0 18px; color: var(--dim); }
 header button.on { color: var(--amber); } header small { display: block; color: var(--dim); font-size: 12px; }
 nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; background: #000; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-@media (max-height: 600px) { body:has(input:focus) nav { display: none; } } /* the keyboard is open: leave the room to the page */
+/* the keyboard is open: leave the room to the page. The menu comes back a moment late, or it would land on the button being tapped and take the tap */
+@media (max-height: 600px) { nav { transition: visibility 0s .4s; } body:has(input:focus) nav { visibility: hidden; transition-delay: 0s; } }
 nav div { display: flex; max-width: 600px; margin: 0 auto; }
 nav button { flex: 1; min-height: 54px; text-align: center; color: var(--dim); font-size: 13px; border-top: 2px solid transparent; margin-top: -1px; }
 nav button.on { color: var(--amber); border-color: var(--amber); }
