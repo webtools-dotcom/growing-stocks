@@ -224,6 +224,16 @@ def filed_late(filed, asof_q, on):
     return set(filed[(filed.quarter_end == pd.Timestamp(asof_q)) & (filed.filed > close_bell)]["isin"])
 
 
+def price_move(con, since):
+    """since: symbol -> date. How much each price moved from that day's close to the latest one (split-adjusted), so a market
+    cap read weeks ago can be brought up to today without downloading the company's page again."""
+    since = pd.to_datetime(since)
+    p = con.execute("select i.symbol, d.trade_date, d.close from daily_market d join instruments i using (isin) where trade_date >= ?",
+                    [(since.min() - pd.Timedelta(days=10)).date()]).df()
+    p = adjust_prices(p.pivot_table(index="trade_date", columns="symbol", values="close").sort_index()).ffill()
+    return pd.Series({s: p[s].iloc[-1] / p[s].asof(d) for s, d in since.items() if s in p}, dtype=float)
+
+
 def load_screener(con, log=print):
     """Copy Screener quarterly results + market cap (cached by screener_refresh.py) into the DB."""
     qp, mp = DATA / "screener_q.csv", DATA / "screener_meta.csv"
@@ -237,8 +247,9 @@ def load_screener(con, log=print):
     if mp.exists():
         m = pd.read_csv(mp)
         if "mcap" in m:
+            m["mcap"] = m.mcap * price_move(con, m.set_index("symbol").fetched).reindex(m.symbol).fillna(1).to_numpy()
             con.register("m", m[["symbol", "mcap", "sector"]])
-            con.execute("""update instruments set market_cap_cr = m.mcap, sector = coalesce(m.sector, instruments.sector)
+            con.execute("""update instruments set market_cap_cr = m.mcap, sector = coalesce(cast(m.sector as varchar), instruments.sector)
                            from m where instruments.symbol = m.symbol and m.mcap is not null""")
             con.unregister("m")
     n = con.execute("select count(distinct isin) from quarterly_results").fetchone()[0]
@@ -262,7 +273,8 @@ def update(log=print):
         last = con.execute("select max(trade_date) from daily_market").fetchone()[0]
         sync_prices(con, s, (last + timedelta(1)) if last else date.today() - timedelta(FIRST_RUN_DAYS), log)
         sync_filings(con, s, 7 if last else 30, log)
-        sync_result_dates(con, s, date.today() - timedelta(10), log)
+        # reach back to the last update, so results filed while the app wasn't used for weeks are still noticed
+        sync_result_dates(con, s, min(date.today() - timedelta(10), max(last, date.today() - timedelta(100)) if last else date.today()), log)
 
 
 OLDER = (date(2021, 6, 30), date(2023, 6, 30))  # the last one overlaps Screener: used to check the two sources agree

@@ -279,6 +279,7 @@ def sec(title, right=""):
     show(f'<div class="sec"><b>{title}</b>' + (f"<div>{right}</div>" if right else "") + "</div>")
 
 
+AUTO_OFF = DATA / "auto_update_off"  # this file exists = never start the daily update without a click
 BRIEF = DATA / "explain_off"  # this file exists = the explanations start folded
 
 
@@ -401,9 +402,9 @@ def price_chart(sym, r):
         refs += [(bp, "your buy", C["amber"], "solid"), (bp * (1 - rising.STOP_PCT), "your stop −20%", C["red"], "dash")]
     for y, label, color, dash in refs:
         fig.add_hline(y=y, row=1, col=1, line=dict(color=color, width=1, dash=dash), opacity=.8,
-                      annotation_text=f"{label} ₹{y:,.0f}", annotation_position="top left",
+                      annotation_text=f"{label} ₹{y:,.0f}", annotation_position="bottom left" if label == "52-week high" else "top left",  # clear of the legend
                       annotation_font=dict(color=color, size=12))
-    fig.add_trace(go.Scatter(x=[d.trade_date.iloc[-1]], y=[last], mode="markers+text", text=[f" ₹{last:,.1f}"],
+    fig.add_trace(go.Scatter(x=[d.trade_date.iloc[-1]], y=[last], mode="markers+text", text=[f" ₹{last:,.0f}" if last >= 1000 else f" ₹{last:,.1f}"], cliponaxis=False,
                              textposition="middle right", textfont=dict(color=line_c, size=13),
                              marker=dict(color=line_c, size=6), showlegend=False, hoverinfo="skip"), 1, 1)
 
@@ -594,7 +595,7 @@ def growth_story(fd, les):
         c1.plotly_chart(viz.pe_chart(pe), width="stretch", config=PLOT)
         with c2:
             show(table([dict(k="P/E today", v=f"{pe.iloc[-1]:.0f}"),
-                        dict(k="its usual P/E", v=f"{pe.median():.0f}"),
+                        dict(k="its usual P/E (this chart)", v=f"{pe.median():.0f}"),
                         dict(k="vs usual", v=(f'<span class="{"dn" if rel > .15 else "up" if rel < -.1 else "am"}">'
                                               f'{abs(rel):.0%} {"above" if rel > 0 else "below"}</span>') if pd.notna(rel) else "–"),
                         dict(k="profit growth (3y/yr)", v=f"{g3:.0f}%" if pd.notna(g3) and g3 else "–"),
@@ -676,6 +677,11 @@ def update_progress():
         st.rerun(scope="app")
 
 
+@st.cache_data(ttl=60, show_spinner=False)
+def link_firewall():
+    return phone.firewall()
+
+
 @st.dialog("Settings", width="large")
 def settings_dialog():
     sec("phone", "read Rising on your phone")
@@ -684,17 +690,35 @@ def settings_dialog():
     if on != link["on"]:
         phone.switch(on)
     if on:
-        ip = phone.address()
-        if not ip:
+        ips = phone.addresses()
+        if not phone.start():
+            show(f'<div class="flag">another program (or a second Rising window) is using port {phone.PORT}, so the phone link can\'t start. close it and open Rising again.</div>')
+        elif not ips:
             show('<div class="flag">this computer is not on a network right now</div>')
         else:
-            show(f'<div class="kv"><div><span>address</span><b>{ip}</b></div><div><span>code</span><b>{phone.state()["code"]}</b></div></div>'
-                 f'<div class="note">phone and computer on the same Wi-Fi: open <b>http://{ip}</b> in the phone\'s browser and type the code. '
-                 'on Android, that page also has the app to install. if Windows asks, allow private networks only.</div>')
+            others = "".join(f'<div><span>{"or, on this computer&#39;s hotspot" if a.startswith(phone.HOTSPOT) else "or"}</span><b>{a}</b></div>' for a in ips[1:4])
+            show(f'<div class="kv"><div><span>address</span><b>{ips[0]}</b></div>{others}<div><span>code</span><b>{phone.state()["code"]}</b></div>'
+                 f'<div><span>this computer</span><b>{esc(phone.socket.gethostname())}</b></div></div>'
+                 '<div class="note">phone and computer on the same Wi-Fi, Rising open here. in the phone app: <b>sync</b>, type the code, <b>get the data</b>; it looks for this '
+                 f'computer by itself. no app yet, or an iPhone: open <b>http://{ips[0]}</b> in the phone\'s browser (Android can download the app there).</div>')
+            if link_firewall() == "blocked":
+                show('<div class="flag warn">Windows is blocking phones from reaching Rising on this network.</div>')
+                if st.button("allow my phone", help="Windows asks you to confirm. It opens one port, for Rising only, to devices on your own network"):
+                    phone.allow()
+                    link_firewall.clear()
+                    st.rerun(scope="fragment")
+            seen = phone.Link.seen
+            show(f'<div class="note">last phone seen: <b>{time.strftime("%H:%M", time.localtime(seen[0]))}, {seen[1]}</b></div>' if seen else
+                 '<div class="note">no phone has reached this computer since Rising was opened. <b>on hostel, college, office or café Wi-Fi?</b> many of them stop '
+                 'devices from seeing each other. switch on your phone\'s own hotspot, connect this computer to it, and sync: it uses almost no mobile data (about 1 MB).</div>')
             if st.button("new code", help="disconnects every phone that knows the old one"):
                 phone.new_code()
                 st.rerun(scope="fragment")
     show('<div class="note">off by default. it sends market data and your open positions, never your keys, and only while Rising is open.</div>')
+    sec("daily update")
+    if st.toggle("update by itself when I open Rising and new prices are out", value=not AUTO_OFF.exists(), key="auto_upd") == AUTO_OFF.exists():
+        AUTO_OFF.unlink() if AUTO_OFF.exists() else save_text(AUTO_OFF, "")
+        st.rerun()
     sec("learning")
     if st.toggle("explain every section in plain words", value=not BRIEF.exists(), key="explain") == BRIEF.exists():
         BRIEF.unlink() if BRIEF.exists() else save_text(BRIEF, "")
@@ -814,15 +838,16 @@ if b.empty:
         run_update()
     update_progress()
     show('<div class="flag warn">no data yet — click <b>update data</b>.<br><span class="dim">the first run downloads ~1.5 years of '
-         'NSE prices and the results of every liquid company (~1,200) from public sources: about 30 minutes, once. '
-         'after that a daily update takes about a minute. no API key needed.</span></div>')
+         'NSE prices and the results of about 1,500 companies from public sources: a little over an hour, once. keep the computer '
+         'awake; if it stops, click again and it continues. '
+         'after that a daily update takes a few minutes. no API key needed.</span></div>')
     st.stop()
 
 asof = pd.Timestamp(b["asof"].iloc[0])
 cnt = b.status.value_counts()
 show(BRAND + f'<div class="meta">prices up to {asof:%a %d %b %Y} · ' + " · ".join(f"{status(k)} {cnt.get(k, 0)}" for k in STATUSES)
      + " · a research tool, not advice</div>", left)
-if head.button("update data", type="primary", help="prices + NSE filings + new results + rescan (≈1–10 min)",
+if head.button("update data", type="primary", help="prices + NSE filings + new results + rescan (a few minutes)",
                disabled=rising.update_running()):
     run_update()
 update_progress()  # shows a running update (also one started elsewhere: scheduled task, another window)
@@ -836,6 +861,11 @@ if kind == "failed":
     show(f'<div class="flag">last update failed{f" ({when:%d %b %H:%M})" if when is not None else ""}: {esc(state.get("error", ""))}<br>'
          '<span class="dim">the board still shows older data. click <b>update data</b> to retry.</span></div>')
 elif kind == "stale" and not rising.update_running():
+    # an hour of grace: the file is sometimes late, and an update that finds nothing waits for the next evening
+    if not AUTO_OFF.exists() and pd.Timestamp.now() >= when + pd.Timedelta(hours=1) and "auto_started" not in st.session_state:
+        st.session_state["auto_started"] = True
+        run_update()
+        st.rerun()
     show(f'<div class="flag warn">newer market data may be out ({when:%a %d %b}) — click <b>update data</b></div>')
 
 excl = st.session_state.get("excl", [i for i in DEFAULT_EXCLUDE if i in set(b.industry.dropna())])
@@ -1033,6 +1063,8 @@ def portfolio_page():
                 st.error("pick a symbol and enter the price")
             elif side == "sell" and qty > held.get(sym, 0):
                 st.error(f"you hold {held.get(sym, 0):g} {sym} — can't sell {qty}")
+            elif side == "sell" and (first := next((x for x in o.itertuples() if x.symbol == sym), None)) and pd.Timestamp(when) < pd.Timestamp(first.buy_date):
+                st.error(f"you bought {sym} on {pd.Timestamp(first.buy_date):%d %b %Y}: the sell date can't be before that")
             else:
                 pf.add_trade(side, sym, qty, price, when)
                 st.session_state["form_n"] = st.session_state.get("form_n", 0) + 1
@@ -1042,7 +1074,7 @@ def portfolio_page():
                 st.rerun()
     with a2:
         lg = pf.load(include_ignored=True, actions=False)
-        show('<div class="meta">import your broker tradebook (Zerodha xlsx/csv, or any csv with symbol, date, side, qty, '
+        show('<div class="meta">import your broker tradebook (Zerodha tradebook, Groww order history, or any csv with symbol, date, side, qty, '
              'price). any date range works: just download the last few weeks — trades you already have are skipped, '
              'nothing in your ledger is deleted, and you see what changes before anything is saved.<br>'
              + (f'your ledger: <b>{len(lg)}</b> trades · {lg.date.min():%d %b %Y} – {lg.date.max():%d %b %Y}'
@@ -1339,7 +1371,7 @@ with t_today:
         sec("news & red flags", f"holdings + watchlist · last {al['days']} days · checked {al['checked']} · no AI")
         rows = [dict(sym=f"<b>{esc(s)}</b>" + (' <span class="am">holding</span>' if s in set(pos.symbol) else ""),
                      d=esc(i["date"]), k=f'<span class="{"dn" if i["kind"] == "news" else "am"}">{i["kind"]}</span>',
-                     _wrap=f'<a href="{i["url"]}" target="_blank">{esc(i["text"][:150])}</a>')
+                     _wrap=f'<a href="{esc(i["url"])}" target="_blank">{esc(i["text"][:150])}</a>')
                 for s, items in sorted(al["items"].items(), key=lambda kv: kv[0] not in set(pos.symbol)) for i in items]
         show(table(rows, [("sym", "symbol"), ("d", "date"), ("k", "type"), ("_wrap", "what")]) if rows
              else '<div class="empty">nothing worrying found</div>')
@@ -1520,7 +1552,7 @@ def breakout_card(r):
 with t_bo:
     bo = breakout_scan()
     if bo.empty:
-        show('<div class="note">no breakout scan yet — click <b>update data</b> (or run <b>python breakouts.py</b>)</div>')
+        show('<div class="note">no breakout scan yet — click <b>update data</b></div>')
     else:
         show('<div class="note">chart breakouts on every liquid stock, graded by how that kind of setup did across 109,730 past '
              'breakouts (2006–2026, breakout lab). on their own, breakouts trailed the typical stock; a box breakout by a growing '
@@ -1636,8 +1668,7 @@ def longterm_tab():
     if lv == "list":
         LS = longterm_scores()
         if LS.empty:
-            show('<div class="note">no long-term scores yet: run <b>python longterm.py fetch</b> once (about an hour), '
-                 'then each <b>update data</b> keeps them current.</div>')
+            show('<div class="note">no long-term scores yet: they come with <b>update data</b> (top right).</div>')
             return
         T, R2 = longterm.TIERS, longterm.evidence()["round2"]
         f1, f2, f3, f4 = st.columns([3, 1, 1, 1])
@@ -1824,8 +1855,7 @@ def longterm_tab():
         if pos.empty:
             show('<div class="note">no open positions — add trades in <b>portfolio</b> (top right).</div>')
         elif LS.empty:
-            show('<div class="note">no long-term scores yet — run <b>python longterm.py fetch</b> once (reads the '
-                 'yearly results of every company, about an hour), then each <b>update data</b> keeps them current.</div>')
+            show('<div class="note">no long-term scores yet: they come with <b>update data</b> (top right).</div>')
         else:
             m = pos.merge(LS, on="symbol", how="left")
             m["value"] = m.qty * m.price
@@ -1960,9 +1990,8 @@ with t_stock:
                 if len(hh):
                     show('<div class="meta">label history</div>')
                     st.plotly_chart(viz.label_timeline(hh), width="stretch", config=PLOT)
-                bt_p = DATA / "backtest.json"
-                if e["label"] in ("LEADER", "EMERGING", "WAIT", "HOT") and read_json(bt_p):
-                    bt_ = pd.DataFrame(read_json(bt_p))
+                if e["label"] in ("LEADER", "EMERGING", "WAIT", "HOT"):
+                    bt_ = pd.DataFrame(rising.track_record()[0])
                     mine, rest = bt_[bt_.status == e["label"]], bt_[bt_.status == "everything else"]
                     if len(mine):
                         show(f'<div class="note">track record of this label in the backtest: typical result '
@@ -2015,7 +2044,7 @@ with t_stock:
         if cached:
             gen, md, srcs, usage, _ = cached
             st.markdown(md)
-            link = lambda x, label: f'<a href="{x["url"]}" target="_blank">{label}</a>'
+            link = lambda x, label: f'<a href="{esc(x["url"])}" target="_blank">{label}</a>'
             groups = [("filings", [link(x, f'{x["id"]} {esc(x["type"]).lower()} {x["date"]}') for x in srcs if x["id"][0] == "D"]),
                       ("red flags", [link(x, f'{x["id"]} {x["date"]}') for x in srcs if x["id"][0] == "R"]),
                       ("news", [('<span class="dn">' if x["type"] == "negative news" else "<span>")
@@ -2145,19 +2174,19 @@ with t_watch:
 
 # ---------------------------------------------------------------- history
 with t_hist:
-    bt = DATA / "backtest.json"
-    rows = read_json(bt)
+    rows, own_test = rising.track_record()
     if rows:
         sec("does it work? backtest", "median 6-month return of each label vs every other stock · bought at each results season")
         st.plotly_chart(viz.scoreboard(rows), width="stretch", config=PLOT)
         show('<div class="note">tall green bars above the grey "everything else" bar = the labels picked better than the market. '
-             '3 years (results from Jun 2023 to Mar 2026): a rally, the 2024–25 fall and the recovery. still one cycle — the live record below is the real test.</div>')
+             f'3 years (bought {pd.Timestamp(rows[0]["on"]):%b %Y} to {pd.Timestamp(rows[-1]["on"]):%b %Y}): a rally, the 2024–25 fall and the recovery. still one cycle — the live record below is the real test.'
+             + ("" if own_test else " this is the test published with the app: your copy starts with 1.5 years of prices, too few to run it. the README shows how to run it yourself.") + '</div>')
 
         how("backtest")
 
     # ---- rules sandbox: change any threshold, see today's board and the backtest re-run instantly
     if rising.SEASONS_FILE.exists():
-        sec("rules sandbox", "move a threshold → today's board and the backtest re-run with your rules · nothing is saved")
+        sec("rules sandbox", f"move a threshold → today's board {'and the backtest re-run' if own_test else 'changes'} with your rules · nothing is saved")
         R = rising.RULES
         k = "sbx_"
         if st.button("reset to current rules"):
@@ -2185,22 +2214,23 @@ with t_hist:
                  + (f'<div class="note"><span class="up">+ joins the buy-list:</span> {esc(", ".join(joined[:25]))}'
                     f'{" …" if len(joined) > 25 else ""}<br><span class="dn">− leaves it:</span> {esc(", ".join(left_[:25]))}'
                     f'{" …" if len(left_) > 25 else ""}</div>' if changed else ""))
-        seasons = load_seasons()
-        base_bt = base_backtest()
-        mine_bt = rising.backtest_rules(seasons, mine) if changed else base_bt
-        c1, c2 = st.columns([3, 2], gap="large")
-        c1.plotly_chart(viz.sandbox_compare(base_bt, mine_bt), width="stretch", config=PLOT)
-        with c2:
-            agg = mine_bt.groupby("status").agg(n=("n", "mean"), med=("median", "mean"), hit=("hit", "mean"), p10=("p10", "mean"))
-            show(table([dict(l=status(l) if l in STATUS_C else '<span class="dim">everything else</span>',
-                             n=f"{r.n:.0f}", m=pct(r.med), h=f"{r.hit:.0%}", w=pct(r.p10))
-                        for l, r in agg.reindex(["LEADER", "EMERGING", "WAIT", "HOT", "everything else"]).dropna().iterrows()],
-                       [("l", "your rules"), ("n", "stocks/season"), ("m", "median 6m"), ("h", "% up"), ("w", "worst 10%")],
-                       numeric={"n", "m", "h", "w"}))
-            small = agg.loc[[x for x in ("LEADER", "EMERGING") if x in agg.index], "n"].min() if len(agg) else 0
-            show(f'<div class="note">{"<span class=dn>⚠ fewer than 15 stocks a season: these numbers are mostly luck.</span> " if small < 15 else ""}'
-                 'beware over-fitting: with only a few past seasons, tight rules always look great in hindsight. '
-                 'prefer rules that keep 20+ stocks a season and still beat "everything else".</div>')
+        if own_test:
+            seasons = load_seasons()
+            base_bt = base_backtest()
+            mine_bt = rising.backtest_rules(seasons, mine) if changed else base_bt
+            c1, c2 = st.columns([3, 2], gap="large")
+            c1.plotly_chart(viz.sandbox_compare(base_bt, mine_bt), width="stretch", config=PLOT)
+            with c2:
+                agg = mine_bt.groupby("status").agg(n=("n", "mean"), med=("median", "mean"), hit=("hit", "mean"), p10=("p10", "mean"))
+                show(table([dict(l=status(l) if l in STATUS_C else '<span class="dim">everything else</span>',
+                                 n=f"{r.n:.0f}", m=pct(r.med), h=f"{r.hit:.0%}", w=pct(r.p10))
+                            for l, r in agg.reindex(["LEADER", "EMERGING", "WAIT", "HOT", "everything else"]).dropna().iterrows()],
+                           [("l", "your rules"), ("n", "stocks/season"), ("m", "median 6m"), ("h", "% up"), ("w", "worst 10%")],
+                           numeric={"n", "m", "h", "w"}))
+                small = agg.loc[[x for x in ("LEADER", "EMERGING") if x in agg.index], "n"].min() if len(agg) else 0
+                show(f'<div class="note">{"<span class=dn>⚠ fewer than 15 stocks a season: these numbers are mostly luck.</span> " if small < 15 else ""}'
+                     'beware over-fitting: with only a few past seasons, tight rules always look great in hindsight. '
+                     'prefer rules that keep 20+ stocks a season and still beat "everything else".</div>')
     h = history()
     sec("live track record", "how each name did after it first appeared on the board")
     if len(h):

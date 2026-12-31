@@ -242,3 +242,68 @@ _app, _page = (Path(__file__).with_name("app.py").read_text(encoding="utf-8"), (
 _used = set(re.findall(r'how\("(\w+)"', _app + _page))
 assert _used and _used <= set(teach.GUIDES), _used - set(teach.GUIDES)
 print("teacher ok")
+
+# daily update: a filed quarter counts as missing until the database has it; no-page companies are only dated, never wiped
+import duckdb, tempfile  # noqa: E402, E401
+import data_sync, screener_refresh as sr  # noqa: E402, E401
+_c = duckdb.connect(); _c.execute(data_sync.SCHEMA)
+_c.execute("insert into instruments (isin, symbol) values ('1','HAS'),('2','LATE'),('3','NEVER_NEW'),('4','NEVER_OLD')")
+_c.execute("insert into quarterly_results (isin, quarter_end) values ('1','2026-09-30'),('2','2026-06-30')")
+_c.execute("insert into result_dates (isin, quarter_end, filed) values ('1','2026-09-30',current_date-5),('2','2026-09-30',current_date-50),"
+           "('3','2026-09-30',current_date-5),('4','2026-09-30',current_date-50)")
+assert set(rising.missing_results(_c).symbol) == {"LATE", "NEVER_NEW"}
+_c.execute("insert into daily_market (isin, trade_date, close) select '1', current_date - 9 + n::int, 100 + n from range(10) t(n)")
+assert abs(data_sync.price_move(_c, pd.Series({"HAS": str(pd.Timestamp.today().date() - pd.Timedelta(days=4))}))["HAS"] - 109 / 105) < 1e-9
+with tempfile.TemporaryDirectory() as _t:
+    _old = sr.Q_CACHE, sr.META_CACHE
+    sr.Q_CACHE, sr.META_CACHE = Path(_t) / "q.csv", Path(_t) / "m.csv"
+    sr._save([dict(symbol="A", mcap=5, fetched="2026-01-01")], [pd.DataFrame(dict(symbol=["A"], quarter_end=["2026-09-30"], sales_cr=[1]))])
+    sr._save([], [], ["A", "B"])
+    _m, _q = pd.read_csv(sr.META_CACHE).set_index("symbol"), pd.read_csv(sr.Q_CACHE)
+    assert _m.mcap["A"] == 5 and _m.fetched["A"] == _m.fetched["B"] != "2026-01-01" and len(_q) == 1
+    sr.Q_CACHE, sr.META_CACHE = _old
+from bs4 import BeautifulSoup  # noqa: E402
+_h = sr.header(BeautifulSoup('<a href="/market/IN05/IN0501/IN050102/IN050102003/" title="Industry">Other Bank</a><ul id="top-ratios"></ul>', "lxml"))
+assert _h == dict(sector="Financial Services", industry="Other Bank", pe=None, roce=None, mcap=None)
+_n, _fetch, _sv = [], sr.fetch, sr._save  # Screener down: stop after 8 failures in a row instead of asking 50 times
+sr.fetch, sr._save = lambda s: _n.append(s) or 1 / 0, lambda *a: None
+assert sr.refresh([str(i) for i in range(50)], pause=0, log=lambda *a: None) == 0 and len(_n) == 8
+sr.fetch, sr._save = _fetch, _sv
+with tempfile.TemporaryDirectory() as _t:  # a first install where Screener named no sector at all
+    _old, data_sync.DATA = data_sync.DATA, Path(_t)
+    pd.DataFrame(dict(symbol=["HAS"], mcap=[500.0], sector=[None], fetched=[str(pd.Timestamp.today().date())])).to_csv(Path(_t) / "screener_meta.csv", index=False)
+    data_sync.load_screener(_c, log=lambda *a: None)
+    assert _c.execute("select market_cap_cr from instruments where symbol = 'HAS'").fetchone()[0] == 500
+    data_sync.DATA = _old
+print("daily update ok")
+
+# tradebooks from other brokers, and half-filled ledger rows
+import io, portfolio as _pf  # noqa: E402, E401
+def _book(txt):  # noqa: E302
+    f = io.BytesIO(txt.encode())
+    f.name = "a.csv"
+    return _pf.parse_tradebook(f).iloc[0]
+_b = _book('My trades,,,,\nsymbol,date,side,qty,price\nTITAN,2026-12-01,BUY,"1,000","₹3,000.50"\n')
+assert (_b.qty, _b.price, _b.side) == (1000, 3000.5, "buy")
+_b = _book("Stock name,Symbol,ISIN,Type,Quantity,Value,Exchange,Exchange Order Id,Execution date and time,Order status\n"
+           "Idea,IDEA,INE2,BUY,9,90,NSE,2,01-12-2026 10:00 AM,Cancelled\nTitan,TITAN,INE1,SELL,2,6000,NSE,1,02-12-2026 10:00 AM,Executed\n")
+assert (_b.symbol, _b.price, _b.side, str(_b.date)) == ("TITAN", 3000, "sell", "2026-12-02")
+with tempfile.TemporaryDirectory() as _t:
+    _old, _pf.LEDGER = _pf.LEDGER, Path(_t) / "l.csv"
+    _pf.save(pd.DataFrame([dict(symbol="A", side="buy", date=None, qty=1, price=1), dict(symbol="B", side="buy", date="2026-01-01", qty=1, price=1)]))
+    assert list(_pf.load(actions=False).symbol) == ["B"]
+    _pf.LEDGER = _old
+print("tradebooks ok")
+
+# the published test stands in until this copy's own reaches as far back
+from safeio import save_json  # noqa: E402
+with tempfile.TemporaryDirectory() as _t:
+    _old, rising.DATA = rising.DATA, Path(_t)
+    _pub, _own = rising.track_record()
+    assert len(_pub) >= 50 and not _own
+    save_json(Path(_t) / "backtest.json", [r for r in _pub if r["on"] > "2026"])
+    assert rising.track_record() == (_pub, False)
+    save_json(Path(_t) / "backtest.json", _pub)
+    assert rising.track_record() == (_pub, True)
+    rising.DATA = _old
+print("track record ok")

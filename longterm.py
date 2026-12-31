@@ -15,6 +15,7 @@ data/fundamentals/ (12 years of yearly results).
 import json
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -231,6 +232,12 @@ def price_facts(px):
                 turnover_cr=(px.close * px.volume).iloc[-63:].median() / 1e7)
 
 
+def _names(d, tests):
+    """For each row, the names of the tests it passes."""
+    hit = np.column_stack([f(d).fillna(False).astype(bool) for f in tests.values()])
+    return [[k for k, h in zip(tests, row) if h] for row in hit]
+
+
 def _finish(d, ref=None):
     """Valuation, P/S rank (among `ref`'s liquid non-financial stocks, else d's own), checks, core count, groups."""
     d = d.copy()
@@ -242,15 +249,14 @@ def _finish(d, ref=None):
                                       for x in d[col]])(np.sort(base[col][base.studied & base[col].notna()].to_numpy()))
     d["ps_rank"], d["mom_rank"] = rank("ps"), rank("past_12_1")
     d["n_signals"] = sum(f(d).fillna(False).astype(int) for f in SIGNALS.values())
-    d["signals"] = ["; ".join(k for k, f in SIGNALS.items() if bool(f(d.loc[[i]]).fillna(False).iloc[0])) for i in d.index]
+    d["signals"] = ["; ".join(x) for x in _names(d, SIGNALS)]
     surv, flags = _surveillance(), _filing_flags()
-    d["warnings"] = ["; ".join([k for k, f in WARNINGS.items() if bool(f(d.loc[[i]]).fillna(False).iloc[0])]
-                               + (["on NSE watch list"] if d.symbol[i] in surv else [])
-                               + ([f"serious filing: {flags[d.symbol[i]]}"] if d.symbol[i] in flags else [])) for i in d.index]
+    d["warnings"] = ["; ".join(x + (["on NSE watch list"] if s in surv else []) + ([f"serious filing: {flags[s]}"] if s in flags else []))
+                     for s, x in zip(d.symbol, _names(d, WARNINGS))]
     for name, f in CHECKS.items():
         d[name] = f(d).fillna(False).astype(bool)
     d["core"] = sum(d[c].astype(int) for c in CORE)
-    d["groups"] = ["; ".join(g for g, f in GROUPS.items() if bool(f(d.loc[[i]]).fillna(False).iloc[0])) for i in d.index]
+    d["groups"] = ["; ".join(x) for x in _names(d, GROUPS)]
     d["tier"] = tier(d)
     return d
 
@@ -277,10 +283,11 @@ def _filing_flags(days=120):
 
 
 def _financials():
-    """Insurers, lenders and holding companies (Screener's sector): left out of the study, so not scored as if tested."""
+    """Insurers, lenders and holding companies: left out of the study, so not scored as if tested."""
     try:
-        m = pd.read_csv(DATA / "screener_meta.csv", usecols=["symbol", "sector"])
-        return set(m.symbol[m.sector == "Financial Services"])
+        import rising
+        i = rising.industries().industry
+        return set(i.index[i == "Financial Services"])
     except Exception:
         return set()
 
@@ -294,34 +301,42 @@ def _surveillance():
         return set()
 
 
-def _score_rows(symbols, max_age=PAGE_AGE):
-    import breakouts
+def _score_one(args):
+    s, ps_, mcap, max_age, now = args
     import fundamentals
+    page = fundamentals.get(s, max_age_days=max_age)
+    T = tables(page) if page else None
+    t = traits(T, now) if T else None
+    ps_ = ps_.set_index("date") if ps_ is not None else None
+    p = price_facts(ps_) if ps_ is not None else None
+    if not (t and p):
+        return None
+    x = extra(T, now)
+    pe_now = mcap / t["profit"] if mcap and t["profit"] > 0 else np.nan
+    own = pe_own(x["profit_hist"], ps_, now, mcap, pe_now) if "profit_hist" in x else np.nan
+    return dict(symbol=s, mcap=mcap, **t, **p, **{k: v for k, v in x.items() if k != "profit_hist"}, pe_own=own)
+
+
+def _score_rows(symbols, max_age=PAGE_AGE, px=None):
+    """px: breakouts.daily() when the caller already has it (loading every stock takes ~25 s)."""
+    import breakouts
     c = open_db()
     mc = dict(c.execute("select symbol, market_cap_cr from instruments").fetchall())
     c.close()
-    px = breakouts.daily(list(symbols))
+    px = breakouts.daily(list(symbols)) if px is None else px
     now = pd.Timestamp.today().normalize()
-    rows = []
-    for s in symbols:
-        page = fundamentals.get(s, max_age_days=max_age)
-        T = tables(page) if page else None
-        t = traits(T, now) if T else None
-        ps_ = px[s].set_index("date") if s in px else None
-        p = price_facts(ps_) if ps_ is not None else None
-        if t and p:
-            x = extra(T, now)
-            pe_now = mc.get(s) / t["profit"] if mc.get(s) and t["profit"] > 0 else np.nan
-            own = pe_own(x["profit_hist"], ps_, now, mc.get(s), pe_now) if "profit_hist" in x else np.nan
-            rows.append(dict(symbol=s, mcap=mc.get(s), **t, **p, **{k: v for k, v in x.items() if k != "profit_hist"}, pe_own=own))
-    return pd.DataFrame(rows)
+    jobs = [(s, px[s][["date", "close", "volume"]] if s in px else None, mc.get(s), max_age, now) for s in symbols]
+    if len(jobs) < 50:
+        return pd.DataFrame([r for r in map(_score_one, jobs) if r])
+    with ProcessPoolExecutor(4) as ex:  # 4, like the breakout scan: more ran out of memory on a 16 GB PC
+        return pd.DataFrame([r for r in ex.map(_score_one, jobs, chunksize=16) if r])
 
 
-def score(log=print):
+def score(log=print, px=None):
     """Score every stock with a cached Screener page (no network) -> data/longterm.csv."""
     from fundamentals import CACHE
     syms = sorted(p.stem for p in CACHE.glob("*.json"))
-    d = _finish(_score_rows(syms, max_age=10 ** 6))
+    d = _finish(_score_rows(syms, max_age=10 ** 6, px=px))
     save_csv(d.drop(columns=["fy"]).assign(fy=d.fy.dt.strftime("%Y-%m-%d")), OUT, index=False)
     log(f"   long-term: {len(d)} stocks scored · {int(d.studied.sum())} like the ones studied")
     return d

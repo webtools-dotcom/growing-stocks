@@ -15,11 +15,13 @@ import os
 import sys
 import time
 from datetime import date, timedelta
+from pathlib import Path
+
 import pandas as pd
 
 import settings
 from config import DATA, nse_session, open_db
-from safeio import save_csv, save_json, save_pickle, save_text
+from safeio import read_json, save_csv, save_json, save_pickle, save_text
 
 BOARD, HISTORY = DATA / "rising_latest.csv", DATA / "rising_history.csv"
 
@@ -186,13 +188,15 @@ def season_data(refresh=False):
         except Exception:  # damaged by an older, unsafe write: rebuild below
             pass
     import growth_screen as g
-    parts = []
-    for q in pd.date_range("2023-06-30", "2026-06-30", freq="QE"):  # prices backfilled to 2022 (data_sync backfill)
+    parts = [pd.DataFrame(columns=SEASON_COLS + ["fwd", "held", "on"])]
+    for q in pd.date_range("2023-06-30", pd.Timestamp.today() - pd.Timedelta(days=g.LAG_DAYS), freq="QE"):
         on = q + pd.Timedelta(days=g.LAG_DAYS)
+        if g.close.index[0] > on - pd.Timedelta(days=365):  # no full year of prices before it: the labels would be made up
+            continue
         f = g.features(q, on)
         r, held = g.fwd(f)
         parts.append(f[SEASON_COLS].assign(fwd=r, held=held, on=on.date()))
-    d = pd.concat(parts)
+    d = pd.concat(parts[1:] or parts)
     d.pipe(save_pickle, SEASONS_FILE)
     return d
 
@@ -216,6 +220,18 @@ def backtest():
     print("\nCompleted 6m windows, averaged across seasons:")
     print(d.groupby("status")[["n", "median", "hit", "p10"]].mean()
           .assign(n=lambda x: x.n.round(0)).to_string(float_format="{:+.1%}".format))
+
+
+def track_record():
+    """-> (rows of the label test, True if this copy's own). A new install has 1.5 years of prices, too few to test on, so until
+    it reaches as far back as the test published with the app (backtest_evidence.json), that one is shown."""
+    def start(rows):  # first season with real picks in it
+        n = {}
+        for r in rows:
+            n[r["on"]] = n.get(r["on"], 0) + (r["n"] if r["status"] in ("LEADER", "EMERGING") else 0)
+        return min((on for on, k in n.items() if k >= 5), default="9")
+    own, pub = read_json(DATA / "backtest.json", []), read_json(Path(__file__).resolve().parent / "backtest_evidence.json", [])
+    return (own, True) if start(own) <= start(pub) else (pub, False)
 
 
 def scan():
@@ -285,7 +301,9 @@ def scan():
         labels={k: int(v) for k, v in f.status.value_counts().items()}, asof=str(on.date())))
     b = b.join(industries(), on="symbol")
     meta = pd.read_csv(DATA / "screener_meta.csv") if (DATA / "screener_meta.csv").exists() else pd.DataFrame(columns=["symbol"])
-    b = b.join(meta.set_index("symbol")[[c for c in ("pe", "roce", "capex") if c in meta]], on="symbol")
+    b = b.join(meta.set_index("symbol")[[c for c in ("pe", "roce", "capex", "mcap") if c in meta]], on="symbol")
+    if "mcap" in b:  # P/E moves with the price, like the market cap did since the page was read
+        b["pe"] = b.pe * (b.market_cap_cr / b.pop("mcap")).fillna(1)
     b["asof"] = on.date()
 
     prev = pd.read_csv(BOARD) if BOARD.exists() else pd.DataFrame(columns=["symbol", "status", "asof"])
@@ -324,13 +342,14 @@ def refresh_industries():
 
 
 def industries():
-    """symbol -> industry, NSE index lists first, Screener's industry as fallback."""
+    """symbol -> industry: NSE's index lists first, then what NSE calls companies in the same Screener industry, then Screener's sector."""
     p = DATA / "industry.csv"
     nse = pd.read_csv(p).set_index("symbol").industry if p.exists() else pd.Series(dtype=object)
     m = DATA / "screener_meta.csv"
     if m.exists():
         sm = pd.read_csv(m).set_index("symbol")
-        nse = nse.combine_first(sm.sector.dropna())
+        same = pd.DataFrame({"sub": sm.industry, "ind": nse}).dropna().groupby("sub").ind.agg(lambda s: s.mode()[0])
+        nse = nse.combine_first(sm.industry.map(same).dropna()).combine_first(sm.sector.dropna())
         return pd.DataFrame({"industry": nse, "sub_industry": sm.industry})
     return pd.DataFrame({"industry": nse})
 
@@ -359,9 +378,9 @@ def _alive(pid):
 
 def update_running():
     """True while an update is in progress. The marker holds the update's process id, so a run killed by a crash or
-    power cut (marker left behind) reads as not running; anything older than an hour is ignored too."""
+    power cut (marker left behind) reads as not running; anything older than 4 hours is ignored too (the first update takes over an hour)."""
     try:
-        fresh = time.time() - RUNNING.stat().st_mtime < 3600  # not pd.Timestamp.now().timestamp(): reads local time as UTC
+        fresh = time.time() - RUNNING.stat().st_mtime < 4 * 3600  # not pd.Timestamp.now().timestamp(): reads local time as UTC
         pid = int(RUNNING.read_text().strip() or 0)
     except (OSError, ValueError):
         return False
@@ -407,6 +426,16 @@ def update():
     return out
 
 
+def missing_results(con):
+    """Companies that filed a quarter's results with NSE (last 100 days) which the database doesn't have yet -> symbol, filed.
+    One that was never downloaded counts only for its first 10 days: some have no Screener page at all."""
+    return con.execute("""select i.symbol, max(r.filed) filed from result_dates r join instruments i using (isin)
+        where r.filed >= current_date - 100
+          and not exists (select 1 from quarterly_results q where q.isin = r.isin and q.quarter_end >= r.quarter_end)
+          and (r.filed >= current_date - 10 or exists (select 1 from quarterly_results q where q.isin = r.isin))
+        group by 1""").df()
+
+
 def _update():
     import data_sync
     from screener_refresh import refresh
@@ -418,22 +447,19 @@ def _update():
     have_recent = {r[0] for r in con.execute("""select i.symbol from quarterly_results q join instruments i using (isin)
                                                 group by 1 having max(q.quarter_end) >= current_date - 200""").fetchall()}
     universe = set(data_sync.liquid_universe(con)) - have_recent
-    since = date.today() - timedelta(days=4)
-    rep = con.execute("""select symbol, max(cast(filing_datetime as date)) filed from corporate_filings
-        where filing_datetime >= ? and (category = 'Outcome of Board Meeting' or category ilike '%financial result%')
-        group by 1""", [since]).df()
+    rep = missing_results(con)
     con.close()
     board = set(pd.read_csv(BOARD).symbol) if BOARD.exists() else set()
     meta = DATA / "screener_meta.csv"
     stale = set()
     reporters = set(rep.symbol)
-    if meta.exists():  # board members not re-checked for 7 days
+    if meta.exists():
         m = pd.read_csv(meta)
-        # skip reporters already fetched after they filed (fetched date only, so same-day filings get one re-check)
-        fetched = pd.to_datetime(m.set_index("symbol").fetched)
-        rep["fetched"] = rep.symbol.map(fetched)
-        reporters = set(rep[rep.fetched.isna() | (rep.fetched <= pd.to_datetime(rep.filed))].symbol)
-        stale = set(m[pd.to_datetime(m.fetched) < pd.Timestamp(date.today() - timedelta(days=7))].symbol)
+        # Screener can take days to show a new result: ask again on each update until it does, for a week after the filing
+        fetched = pd.to_datetime(rep.symbol.map(m.set_index("symbol").fetched))
+        reporters = set(rep[fetched.isna() | (fetched <= pd.to_datetime(rep.filed).dt.normalize() + pd.Timedelta(days=7))].symbol)
+        # between results only shareholding and the like change; market cap and P/E follow the price (data_sync.price_move)
+        stale = set(m[pd.to_datetime(m.fetched) < pd.Timestamp(date.today() - timedelta(days=30))].symbol)
         unseen = (board | universe) - set(m.symbol)
     else:
         unseen = board | universe
@@ -454,9 +480,14 @@ def _update():
             print(f"   industry list failed: {e}")
     print("3/3 scan")
     out = scan()
+    import breakouts
+    try:  # every stock's price history: slow to load, so both scans below share one copy
+        px = breakouts.daily()
+    except Exception as e:
+        px = None
+        print(f"   price history: {e}")
     try:  # chart breakouts (box / base / trendline), graded by the 20-year breakout-lab evidence
-        import breakouts
-        breakouts.scan()
+        breakouts.scan(data=px)
     except Exception as e:
         print(f"   breakout scan skipped: {e}")
     try:  # long-term lens: re-score cached Screener pages; refresh the pages of what you hold or watch when old
@@ -467,9 +498,10 @@ def _update():
         mine = set(_pf.open_positions().symbol) | set(w.read_text().split() if w.exists() else [])
         for s in sorted(mine):
             fundamentals.get(s, max_age_days=longterm.PAGE_AGE)
-        longterm.score()
+        longterm.score(px=px)
     except Exception as e:
         print(f"   long-term scores skipped: {e}")
+    del px
     import portfolio
     try:
         portfolio.refresh_actions(set(portfolio.load(actions=False).symbol))  # bonuses/splits change share counts
@@ -497,20 +529,23 @@ def _update():
         print(f"   alerts: {sum(map(len, found.values()))} red flags / negative headlines in the last 14 days"
               + (f" ({', '.join(found)})" if found else ""))
     if held and settings.ai_ready():
-        from brief import brief  # only calls the LLM when a holding filed something new
+        from brief import BadKey, brief  # only calls the LLM when a holding filed something new
         for s in held:
             try:
                 brief(s, status=out.set_index("symbol").status.get(s, ""))
             except Exception as e:
-                print(f"   brief {s} failed: {e}")
+                if isinstance(e, BadKey):  # the same for every stock: say it once
+                    print(f"   AI briefs skipped, everything else is up to date: {e}")
+                    break
+                print(f"   brief {s} failed: {str(e)[:200]}")
 
-    # pre-fetch fundamentals (7-day cache) so stock pages open instantly
+    # pages the update hasn't already downloaded, so stock pages open instantly (one older than a week refreshes when you open it)
     import fundamentals
     fresh = list(dict.fromkeys(held + watch + list(out[out.status.isin(["LEADER", "EMERGING"])].symbol)))
     print(f"   fundamentals cache: checking {len(fresh)} names")
     for s in fresh:
         try:
-            fundamentals.get(s)
+            fundamentals.get(s, max_age_days=30)
         except Exception as e:
             print(f"   fundamentals {s}: {e}")
 

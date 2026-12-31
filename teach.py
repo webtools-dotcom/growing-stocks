@@ -493,7 +493,7 @@ SAY = {
     "other": "The profit is bigger than the sales. That can't come from normal business: probably a sale of something, or income from investments.",
     # ---- numbers
     "pe": "P/E {0}: if profit never grew, it would take **{0} years** of profit to earn back the price.",
-    "peown": "That is {0}% {1} its own usual P/E.",
+    "peown": "That is {0}% {1} its own P/E at the last few year-ends.",
     "nopeq": "No P/E: it made no profit over the last year.",
     "roce": "In its latest year it earned ₹{0} on every ₹100 it uses. {1}",
     "small": "Worth ₹{0} crore: a **small** company. Small ones can grow faster and fall harder, and can be difficult to sell on a bad day.",

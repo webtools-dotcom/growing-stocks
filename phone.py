@@ -5,10 +5,15 @@ the code; the phone keeps a copy, so it works anywhere afterwards. The phone app
 
     python phone.py          # size of what would be sent, without starting anything
 """
+import base64
 import gzip
+import ipaddress
 import json
+import os
 import secrets
 import socket
+import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -144,7 +149,7 @@ def payload():
                         now=_r(raw.get(p["symbol"]), 2) if w else None,  # ponytail: as traded; a split since the pick needs the PC app's adjusted figure
                         ni=_r(index[str(asof.date())] / index[p["date"]] - 1) if p["date"] in index and str(asof.date()) in index else None))
 
-    bt = pd.DataFrame(read_json(DATA / "backtest.json", []))
+    bt = pd.DataFrame(rising.track_record()[0])
     agg = bt.groupby("status").agg(n=("n", "mean"), median=("median", "mean"), hit=("hit", "mean"), p10=("p10", "mean")) if len(bt) else bt
     h = _csv("rising_history.csv")
     seen = []
@@ -195,18 +200,60 @@ def new_code():
     return state()["code"]
 
 
-def address():
-    """This computer's address on the home network (no packet is sent: it only asks which way one would go)."""
+HOTSPOT = "192.168.137.1"  # what Windows always calls itself on the hotspot it makes
+
+
+def addresses():
+    """This computer's addresses on the networks it is on, the likeliest first. A VPN or a second network can own the default
+    route, so one guess isn't enough. (No packet is sent: connect() on UDP only asks which way one would go.)"""
+    found = []
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         try:
             s.connect(("10.255.255.255", 1))
-            return f"{s.getsockname()[0]}:{PORT}"
+            found.append(s.getsockname()[0])
         except OSError:
-            return None
+            pass
+    try:
+        found += socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        pass
+    ok = [a for a in dict.fromkeys(found) if ipaddress.ip_address(a).is_private and not a.startswith(("127.", "169.254."))]
+    return [f"{a}:{PORT}" for a in ok]
+
+
+def firewall():
+    """Does Windows let a phone in on the kind of network this computer is on now? -> "ok", "blocked", or None (can't tell)."""
+    if os.name != "nt":
+        return None
+    ps = ("$p=New-Object -ComObject HNetCfg.FwPolicy2;$t=$p.CurrentProfileTypes;$on=$false;"
+          "foreach($x in 1,2,4){if(($t -band $x) -and $p.FirewallEnabled($x)){$on=$true}};if(!$on){'ok';exit};"
+          "$r=$p.Rules|?{$_.Enabled -and $_.Direction -eq 1 -and ($_.Profiles -band $t) -and $_.ApplicationName -eq $env:RISING_EXE -and $_.Protocol -in 6,256};"
+          "if($r|?{$_.Action -eq 0}){'blocked'}elseif($r|?{$_.Action -eq 1}){'ok'}else{'blocked'}")
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=20,
+                             creationflags=subprocess.CREATE_NO_WINDOW, env={**os.environ, "RISING_EXE": sys.executable}).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out if out in ("ok", "blocked") else None
+
+
+def allow():
+    """Ask Windows (its own yes/no box) to let phones on the same network reach this app, on this one port. Clicking Cancel on
+    Windows' first question leaves a rule that blocks the app, and a block beats any permission, so that one is removed."""
+    exe = sys.executable.replace("'", "''")
+    ps = (f"Get-NetFirewallApplicationFilter -Program '{exe}' -EA SilentlyContinue|Get-NetFirewallRule|?{{$_.Direction -eq 'Inbound' -and $_.Action -eq 'Block'}}|Remove-NetFirewallRule;"
+          "Remove-NetFirewallRule -DisplayName 'Rising phone link' -EA SilentlyContinue;"
+          + "".join(f"New-NetFirewallRule -DisplayName 'Rising phone link' -Direction Inbound -Action Allow -Program '{exe}' -Protocol {p} -LocalPort {PORT} -RemoteAddress LocalSubnet -Profile Any;"
+                    for p in ("TCP", "UDP")))
+    code = base64.b64encode(ps.encode("utf-16-le")).decode()
+    subprocess.run(["powershell", "-NoProfile", "-Command",
+                    f"Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '-NoProfile','-EncodedCommand','{code}'"],
+                   capture_output=True, timeout=120, creationflags=subprocess.CREATE_NO_WINDOW)
 
 
 class Link(BaseHTTPRequestHandler):
     wrong, cache, lock = 0, (None, b""), threading.Lock()
+    seen = None  # (when, what happened) the last time a phone reached this computer
     timeout = 20
 
     def _send(self, body, kind, status=200, **head):
@@ -218,6 +265,10 @@ class Link(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):  # the page itself holds no data, so it needs no code
+        if self.path == "/hello":  # the phone checks that it can get here at all before asking for the data
+            if self.client_address[0] != "127.0.0.1":
+                Link.seen = time.time(), "it can reach this computer"
+            return self._send(b"rising", "text/plain")
         name, kind = FILES.get(self.path, ("", ""))
         f = HERE / "android" / name
         self._send(f.read_bytes(), kind) if f.is_file() else self._send(b"not here", "text/plain", 404)
@@ -226,10 +277,13 @@ class Link(BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length") or 0)
         code = self.rfile.read(min(size, 64)).decode("utf-8", "replace").strip().lower()
         s = state()
-        if self.path != "/sync" or not s["on"] or Link.wrong >= MAX_WRONG:
+        if Link.wrong >= MAX_WRONG:
+            return self._send(b"too many wrong codes: close Rising on the computer, open it again and try once more", "text/plain", 403)
+        if self.path != "/sync" or not s["on"]:
             return self._send(b"the link is off: switch it on in settings on the computer", "text/plain", 403)
         if not secrets.compare_digest(code.encode(), s["code"].encode()):
             Link.wrong += 1
+            Link.seen = time.time(), "it typed a wrong code"
             time.sleep(1)
             return self._send(b"wrong code: it is in settings on the computer", "text/plain", 403)
         Link.wrong = 0
@@ -237,21 +291,35 @@ class Link(BaseHTTPRequestHandler):
             with Link.lock:  # built once per change of the data, not once per phone
                 key = tuple(p.stat().st_mtime for p in sorted(DATA.glob("*.csv")) + sorted(DATA.glob("*.json")) if p != STATE)
                 if Link.cache[0] != key:
-                    Link.cache = (key, gzip.compress(json.dumps(payload(), separators=(",", ":"), ensure_ascii=False, default=str).encode()))
+                    Link.cache = (key, gzip.compress(json.dumps(payload(), separators=(",", ":"), ensure_ascii=False, default=str, allow_nan=False).encode()))
         except Exception as e:
             return self._send(f"the computer couldn't prepare the data: {e}".encode(), "text/plain; charset=utf-8", 500)
         self._send(Link.cache[1], "application/json", Content_Encoding="gzip")
+        Link.seen = time.time(), "it copied the data"
 
     def log_message(self, *a):
         pass
 
 
-_server = None
+_server = _finder = None
+
+
+def _answer(sock):
+    """A phone looking for this computer sends one small packet to everyone on the network; say who we are. No data, no code."""
+    while True:
+        try:
+            q, who = sock.recvfrom(64)
+            if q == b"rising?":
+                sock.sendto(b"rising!" + socket.gethostname().encode()[:40], who)
+        except ConnectionResetError:  # Windows: an earlier answer didn't arrive
+            continue
+        except OSError:  # closed by stop()
+            return
 
 
 def start(port=PORT):
     """Answer phones in the background. -> False if the port is taken (another copy of the app already answers)."""
-    global _server
+    global _server, _finder
     if _server:
         return True
     ThreadingHTTPServer.allow_reuse_address = False  # Windows would let two servers share the port
@@ -261,12 +329,21 @@ def start(port=PORT):
         return False
     _server.daemon_threads = True
     threading.Thread(target=_server.serve_forever, daemon=True).start()
+    try:
+        _finder = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        _finder.bind(("0.0.0.0", port))
+        threading.Thread(target=_answer, args=(_finder,), daemon=True).start()
+    except OSError:  # typing the address still works
+        _finder = None
     return True
 
 
 def stop():
     """Close the door: nothing on the network can reach this computer through Rising any more."""
-    global _server
+    global _server, _finder
+    if _finder:
+        _finder.close()
+        _finder = None
     if _server:
         _server.shutdown()
         _server.server_close()

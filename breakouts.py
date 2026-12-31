@@ -357,12 +357,12 @@ def stitch(old, new, n=20):
     return pd.concat([old, new], ignore_index=True)
 
 
-def scan(log=print):
+def scan(log=print, data=None):
     tg = evidence()["patterns"]
-    data = daily()
+    data = daily() if data is None else data
     rows = []
     with ProcessPoolExecutor(4) as ex:  # one per core ran out of memory on a 16 GB PC with the app open
-        for r in ex.map(scan_one, [(s, g, tg) for s, g in data.items()], chunksize=16):
+        for r in ex.map(scan_one, [(s, g, tg) for s, g in data.items() if liquid(g)], chunksize=16):
             rows += r
     sc = pd.DataFrame(rows, columns=["symbol", "setup", "pattern", "close", "level", "gap", "trigger", "stop", "risk", "target1",
                                      "target2", "reward_risk", "trend", "touches", "years", "bars", "vol_ratio", "anchor", "date"])

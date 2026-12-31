@@ -52,15 +52,25 @@ def fetch(sym):
         q = table(soup, "quarters")
         if q is None or "Sales" not in q.index or q.loc["Sales"].fillna(0).eq(0).all():
             continue
-        data = {k: table(soup, v) for k, v in SECTIONS.items()}
-        data["shareholding"] = _shareholding(soup)
-        name = soup.select_one("h1")
-        clean = lambda el: re.sub(r"\s*\[\d+\]", "", el.get_text(" ", strip=True)) if el else ""
-        return dict(symbol=sym, name=name.get_text(strip=True) if name else sym, basis=path.rstrip("/") or "standalone",
-                    about=clean(soup.select_one(".about"))[:600], key_points=clean(soup.select_one(".commentary"))[:1500],
-                    fetched=date.today().isoformat(), growth=_ranges(soup),
-                    tables={k: v.to_json(orient="split") for k, v in data.items() if v is not None})
+        return parse(sym, soup, path)
     return None
+
+
+def parse(sym, soup, path):
+    data = {k: table(soup, v) for k, v in SECTIONS.items()}
+    data["shareholding"] = _shareholding(soup)
+    name = soup.select_one("h1")
+    clean = lambda el: re.sub(r"\s*\[\d+\]", "", el.get_text(" ", strip=True)) if el else ""
+    return dict(symbol=sym, name=name.get_text(strip=True) if name else sym, basis=path.rstrip("/") or "standalone",
+                about=clean(soup.select_one(".about"))[:600], key_points=clean(soup.select_one(".commentary"))[:1500],
+                fetched=date.today().isoformat(), growth=_ranges(soup),
+                tables={k: v.to_json(orient="split") for k, v in data.items() if v is not None})
+
+
+def store(sym, soup, path):
+    """Keep a page the daily update has just downloaded, so it isn't downloaded a second time for the stock page."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    save_json(CACHE / f"{sym.upper()}.json", parse(sym, soup, path))
 
 
 def get(sym, max_age_days=7, refresh=False):

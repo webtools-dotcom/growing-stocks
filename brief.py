@@ -318,11 +318,21 @@ def alerts(symbols, names, days=14, log=print):
 
 
 # ------------------------------------------------------------------ the brief
+class BadKey(Exception):
+    """The saved AI key doesn't work: the same for every stock, so stop asking."""
+
+
 def llm(prompt):
+    os.environ.setdefault("LITELLM_LOG", "ERROR")  # its warnings and "give feedback" notes fill the update log
+    import litellm
     from litellm import completion
-    resp = completion(model=os.getenv("DEFAULT_LLM_MODEL", "gemini/gemini-3.5-flash"),
-                      messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
-                      temperature=0.1, max_tokens=2000, timeout=120, num_retries=2)
+    litellm.suppress_debug_info = True
+    try:
+        resp = completion(model=os.getenv("DEFAULT_LLM_MODEL", "gemini/gemini-3.5-flash"),
+                          messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
+                          temperature=0.1, max_tokens=2000, timeout=120, num_retries=2)
+    except litellm.AuthenticationError:
+        raise BadKey("your AI provider refused the API key. Paste a new one in settings, then press test") from None
     u = getattr(resp, "usage", None)
     return resp.choices[0].message.content, dict(input=getattr(u, "prompt_tokens", None), output=getattr(u, "completion_tokens", None))
 

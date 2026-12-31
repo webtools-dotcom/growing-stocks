@@ -54,5 +54,5 @@ Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\app\__pycache__"
 
 [Messages]
-FinishedLabel=Rising Stocks is installed, with a shortcut on your desktop.%n%nThe first time, click "Update data" in the app. It takes about 30 minutes, once.
+FinishedLabel=Rising Stocks is installed, with a shortcut on your desktop.%n%nThe first time, click "Update data" in the app. It takes a little over an hour, once.
 ConfirmUninstall=Remove %1?%n%nYour trades, notes and prices stay on this computer, in the folder AppData\Local\Programs\Rising Stocks\app\data. Delete that folder yourself if you don't want them.

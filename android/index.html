@@ -301,8 +301,8 @@ const S = {
   sync() {
     const web = location.protocol !== "file:";
     return `<h1>sync</h1><p class="note">Copies the latest data from Rising on your computer. Both must be on the same Wi-Fi. It never goes through the internet.</p>
-      <p class="note">On the computer: open Rising, then <b>settings</b>, and switch on the phone link. It shows the two things to type here.</p>
-      <form id="f"><label for="ad">address</label><input id="ad" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="192.168.1.5:8765" value="${esc(localStorage.getItem("ad") || (web ? location.host : ""))}">
+      <p class="note">On the computer: open Rising, then <b>settings</b>, and switch on the phone link. ${window.Phone ? "Type the code it shows. This app looks for the computer by itself, so you can leave the address empty." : "It shows the two things to type here."}</p>
+      <form id="f"><label for="ad">address${window.Phone ? " (can be empty)" : ""}</label><input id="ad" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="192.168.1.5:8765" value="${esc(localStorage.getItem("ad") || (web ? location.host : ""))}">
       <label for="co">code</label><input id="co" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="8 letters" value="${esc(localStorage.getItem("co") || "")}"><div style="height:16px"></div><button class="btn main">get the data</button></form><div id="msg" role="status"></div>
       ${D ? `<p class="note">On this phone now: prices of ${day(D.asof)}, copied ${esc(D.sent)}.</p>` : ""}${web ? '<p class="note" style="margin-top:24px">On Android? <a href="rising.apk">Download the app</a>, so it also works away from home.</p>' : ""}
       ${D ? '<button class="btn" data-wipe style="margin-top:24px">delete the data from this phone</button>' : ""}`;
@@ -383,23 +383,39 @@ function hits() {
   const m = q ? all.filter(([n, s]) => n.includes(q) || (s.n || "").toUpperCase().includes(q)).sort((a, b) => b[0].startsWith(q) - a[0].startsWith(q) || (b[1].mc || 0) - (a[1].mc || 0)).slice(0, 25) : [];
   $("#hits").innerHTML = q ? m.map(x => list(x[0])).join("") || '<p class="note">Not found. Very small or newly listed companies may be missing.</p>' : `<p class="note">${num(all.length)} stocks on this phone.</p>`;
 }
+let found = null;  // the Android app calls this with [[address, computer name], ...]
+const find = () => window.Phone ? new Promise(ok => { found = ok; Phone.find(); setTimeout(() => ok([]), 5000); }) : Promise.resolve([]);
+const ask = async (url, ms, o) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { ...o, signal: c.signal }); return [r, await r.text()]; } finally { clearTimeout(t); } };
+async function lost(msg, ad) {  // nothing answered at that address: look for the computer, else say what usually helps
+  msg("No answer there. Looking for your computer…");
+  const pcs = (await find()).filter(x => x[0] !== ad);
+  if (pcs.length) return msg(`${ad ? "Your computer's address has changed. " : ""}Found on this network. Is this yours?</p>${pcs.map(x => `<button class="btn" data-pc="${esc(x[0])}">${esc(x[1])}<small class="dim"> ${esc(x[0])}</small></button>`).join("")}<p class="note">The name is in settings on the computer too.`);
+  msg(`<span class="dn">${ad ? "Couldn't reach your computer." : "Couldn't find your computer."}</span></p><p class="note">Go down this list:</p><ol class="note"><li>Is Rising open on the computer, with the phone link on in settings?</li><li>Are both on the same Wi-Fi? Switch off any VPN on either one.</li><li>Does settings on the computer say Windows is blocking phones? Press <b>allow my phone</b> there.</li><li><b>Hostel, college, office or café Wi-Fi?</b> Many stop devices from seeing each other. Switch on this phone's hotspot, connect the computer to it, and try again. It uses about 1 MB.</li></ol><p class="note">${window.Phone ? "" : "The address changes when the computer changes Wi-Fi: check it in settings."}`);
+}
 async function sync(ad, co) {
-  const msg = x => { const m = $("#msg"); if (m) m.innerHTML = `<p>${x}</p>`; }, stop = new AbortController(), timer = setTimeout(() => stop.abort(), 90000);
-  ad = ad.trim().replace(/^https?:\/\//, "").replace(/\/+$/, ""); if (!ad.includes(":")) ad += ":8765";
+  const msg = x => { const m = $("#msg"); if (m) m.innerHTML = `<p>${x}</p>`; };
+  if (!co.trim()) return msg('<span class="dn">Type the code from settings on the computer.</span>');
+  ad = ad.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  if (!ad && window.Phone) return lost(msg, "");
+  if (!ad.includes(":")) ad += ":8765";
   if (!/^[\w.-]+:\d+$/.test(ad)) return msg('<span class="dn">That address doesn\'t look right. Copy it exactly as the computer shows it.</span>');
-  msg("Asking your computer. The first time after an update can take a minute…");
+  msg("Looking for your computer…");
+  try { await ask(`http://${ad}/hello`, 6000); } catch (e) { return lost(msg, ad); }
+  msg("Found it. Getting the data… the first time after an update can take a minute.");
   try {
-    const r = await fetch(`http://${ad}/sync`, { method: "POST", body: co.trim(), signal: stop.signal }), x = await r.text();
+    const [r, x] = await ask(`http://${ad}/sync`, 120000, { method: "POST", body: co.trim() });
     if (!r.ok) return msg(`<span class="dn">${esc(x)}</span>`);
-    const d = JSON.parse(x); localStorage.removeItem("data"); localStorage.setItem("data", x); localStorage.setItem("ad", ad); localStorage.setItem("co", co.trim()); D = d; stack = []; cur = { go: "month" }; draw();
+    const d = JSON.parse(x), old = localStorage.getItem("data"); localStorage.removeItem("data");
+    try { localStorage.setItem("data", x); } catch (e) { if (old) localStorage.setItem("data", old); throw e; }
+    localStorage.setItem("ad", ad); localStorage.setItem("co", co.trim()); D = d; stack = []; cur = { go: "month" }; draw();
   } catch (e) {
-    msg(e.name === "QuotaExceededError" ? '<span class="dn">This phone has no room for the data.</span>' : '<span class="dn">Couldn\'t reach your computer.</span><br><span class="note">Check that Rising is open there, that both use the same Wi-Fi, and that Windows allowed it on private networks.</span>');
-  } finally { clearTimeout(timer); }
+    msg(`<span class="dn">${e.name === "QuotaExceededError" ? "This phone has no room for the data. What was here before is still here." : e.name === "SyntaxError" ? "The computer answered, but the data was broken. Press update data there, then try again." : e.name === "AbortError" ? "The computer answered, but took too long to prepare the data. Is an update running there? Try again when it finishes." : "The connection dropped while copying. Stay close to the Wi-Fi and try again."}</span>`);
+  }
 }
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (e.target.id === "sheet") return close(); if (!b) return;
   const d = b.dataset, flip = x => { Object.assign(cur, x); draw(false); };
-  if ("close" in d) close(); else if (d.w) { e.preventDefault(); tell(d.w, d.c); } else if ("back" in d) back();
+  if ("close" in d) close(); else if (d.pc) { $("#ad").value = d.pc; sync(d.pc, $("#co").value); } else if (d.w) { e.preventDefault(); tell(d.w, d.c); } else if ("back" in d) back();
   else if (d.go) go({ go: d.go, sub: d.sub }); else if (d.s) { if (D.stocks[d.s]) go({ go: "stock", s: d.s, from: cur.go === "stock" ? cur.from : cur.go }); }
   else if ("brief" in d) { const y = scrollY; localStorage.getItem("brief") ? localStorage.removeItem("brief") : localStorage.setItem("brief", 1); draw(false); scrollTo(0, Math.min(y, document.body.scrollHeight)); }
   else if ("any" in d) { const a = Object.keys(D.stocks).filter(k => D.stocks[k].say && D.stocks[k].say.good.every(x => x[1] != null) && D.stocks[k].q && D.stocks[k].p); if (a.length) go({ go: "stock", s: a[Math.random() * a.length | 0], from: "learn" }); }

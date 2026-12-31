@@ -21,7 +21,7 @@ import requests
 
 from safeio import read_json, save_json
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 REPO = "webtools-dotcom/growing-stocks"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"  # published releases only: never a draft or pre-release
 GIT = f"https://github.com/{REPO}.git"

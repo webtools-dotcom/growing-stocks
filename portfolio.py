@@ -3,6 +3,8 @@ behaviour come from it, so a sold stock leaves your positions on its own. Everyt
 
 The analytics answer what a broker statement doesn't: did your picks follow the system, did you respect your stop,
 what happened after you sold, how long you hold winners vs losers, and how much charges eat out of small trades."""
+import csv
+import io
 import math
 import re
 from pathlib import Path
@@ -96,7 +98,9 @@ def with_actions(d):
 
 def save(d):
     d = d[d.side.isin(["buy", "sell"])].reindex(columns=COLS).copy()  # bonuses/splits are derived, never stored
-    d["date"] = pd.to_datetime(d.date).dt.date
+    d["date"] = pd.to_datetime(d.date, errors="coerce").dt.date
+    d["qty"], d["price"] = pd.to_numeric(d.qty, errors="coerce"), pd.to_numeric(d.price, errors="coerce")
+    d = d[d.date.notna() & d.qty.gt(0) & d.price.gt(0) & d.symbol.notna()]  # a half-filled row in the ledger table is not a trade
     save_csv(d.sort_values(["date", "time"], kind="stable"), LEDGER, index=False)
 
 
@@ -104,7 +108,12 @@ def parse_tradebook(src):
     """Broker tradebook (Zerodha xlsx/csv layout, header row found automatically) or a plain csv with
     symbol,date,side,qty,price columns -> ledger rows."""
     name = getattr(src, "name", str(src)).lower()
-    raw = pd.read_excel(src, header=None) if name.endswith((".xlsx", ".xls")) else pd.read_csv(src, header=None)
+    if name.endswith((".xlsx", ".xls")):
+        raw = pd.read_excel(src, header=None)
+    else:  # read as plain rows: a title line above the header has fewer columns, which read_csv refuses
+        text = src.read() if hasattr(src, "read") else Path(src).read_bytes()
+        text = text.decode("utf-8-sig", "replace") if isinstance(text, bytes) else text
+        raw = pd.DataFrame(list(csv.reader(io.StringIO(text)))).replace("", None)
     head = lambda r: {str(x).strip().lower().replace("_", " ") for x in r.values}  # Zerodha csv: trade_date, xlsx: Trade Date
     hdr = next((i for i, r in raw.iterrows() if "symbol" in head(r)), None)
     if hdr is None:
@@ -115,14 +124,19 @@ def parse_tradebook(src):
     if "segment" in t:  # equity only: an F&O or currency tradebook has nothing for this ledger
         t = t[t.segment.astype(str).str.upper().isin(["EQ", "NAN"])]
     col = lambda *names: next((t[n] for n in names if n in t), pd.Series(None, index=t.index))
+    if "order status" in t:  # Groww lists cancelled and rejected orders too
+        t = t[t["order status"].astype(str).str.lower().str.contains("execut|complete|traded")]
+    number = lambda x: pd.to_numeric(x.astype(str).str.replace(r"[₹,\s]", "", regex=True), errors="coerce")
+    qty, price = number(col("quantity", "qty", "trade qty", "filled quantity")), number(col("price", "trade price", "average price", "avg price"))
+    price = price.fillna(number(col("value", "trade value", "amount")) / qty)  # Groww gives the total, not the price
     ts = pd.to_datetime(col("order execution time"), errors="coerce")
     tid = col("trade id", "trade_id").astype(str).str.strip().str.replace(r"\.0$", "", regex=True)  # 402369405.0 -> 402369405
     out = pd.DataFrame({
-        "date": _dates(col("trade date", "date")),
+        "date": _dates(col("trade date", "date", "execution date and time", "order date", "execution date")),
         "time": ts.dt.strftime("%H:%M:%S").fillna(""),
         "symbol": col("symbol").astype(str).str.strip().str.upper().str.replace(r"-(EQ|BE)$", "", regex=True),
-        "side": col("trade type", "side", "type").astype(str).str.strip().str.lower().replace({"b": "buy", "s": "sell"}),
-        "qty": pd.to_numeric(col("quantity", "qty"), errors="coerce"), "price": pd.to_numeric(col("price"), errors="coerce").round(4),
+        "side": col("trade type", "side", "type", "buy/sell", "transaction type").astype(str).str.strip().str.lower().replace({"b": "buy", "s": "sell"}),
+        "qty": qty, "price": price.round(4),
         "exchange": col("exchange").fillna("NSE").astype(str), "trade_id": tid.where(~tid.isin(["nan", "None", ""])),
         "source": "tradebook"})
     out = out[out.side.isin(["buy", "sell"]) & out.qty.gt(0) & out.price.gt(0) & out.date.notna()]

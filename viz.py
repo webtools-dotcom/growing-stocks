@@ -491,7 +491,7 @@ def breakout_chart(d, tf, plan=None, tip=None, h=520):
             return
         fig.add_hline(y=y, line=dict(color=col, dash=dash, width=w), row=1, col=1)
         fig.add_annotation(x=x0, y=np.log10(y) if log else y, xref="x", yref="y", text=txt, showarrow=False, xanchor="left",
-                           yanchor="top" if txt.startswith("stop") else "bottom", xshift=170 if txt.startswith("tip") else 0,
+                           yanchor="top" if txt.startswith("stop") else "bottom", xshift=230 if txt.startswith("tip") else 0,
                            font=dict(color=col, size=11), bgcolor="rgba(0,0,0,.8)")
 
     if plan is not None:

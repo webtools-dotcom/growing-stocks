@@ -2,10 +2,14 @@
 
 # Rising Stocks Terminal
 
-**A free app that finds Indian (NSE) companies whose business is growing fast, and shows you exactly why.**
+**Find the NSE companies that are really growing, and check any stock tip before you act on it.**
 
-Every evening it checks about 2,750 listed companies, keeps the few whose sales and profits are really
-growing *and* whose share price agrees, and explains each one with simple charts.
+Free, open source, and it runs on your own computer. No account, no subscription, no ads.
+
+**[⬇ Download for Windows](https://github.com/webtools-dotcom/growing-stocks/releases/latest)** ·
+[Install on Mac or Linux](#with-python-windows-mac-linux) ·
+[Watch the 50-second demo](docs/demo.mp4) ·
+[See the test results](#does-it-actually-work-the-proof)
 
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
@@ -13,9 +17,23 @@ growing *and* whose share price agrees, and explains each one with simple charts
 [![Data](https://img.shields.io/badge/market%20data-public%20%C2%B7%20no%20keys-2ea44f)](#your-data-and-privacy)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-![This month: one stock picked by a tested rule, with an index fund beside it](docs/screenshots/month.png)
+[![Demo: a stock tip is pasted in and checked, then a stock is opened and explained](docs/demo.gif)](docs/demo.mp4)
 
 </div>
+
+### What you can do with it
+
+| | |
+|---|---|
+| **Check a tip** | Paste a message from a Telegram or WhatsApp group. See how often setups like it reached the target, and how often they hit the stop, over 20 years. |
+| **Find growing companies** | About 2,750 NSE companies go in every evening. Around 100 come out: sales and profit up, price agreeing. |
+| **Understand any stock** | Type a symbol. Nine questions, answered from the company's own numbers, in words a beginner can follow. |
+| **Get one idea a month** | A fixed rule picks one stock, shows its risk, and puts an index fund next to it. |
+| **Learn from your own trades** | Import your Zerodha or Groww file. See if you sell winners too early, or hold losers too long. |
+| **Take it with you** | An Android app, and a browser page for iPhone, copied over your own Wi-Fi. |
+
+**Why trust it?** You don't have to. Every rule was tested on past data, the results are in the app and
+[on this page](#does-it-actually-work-the-proof), including the ideas that failed, and you can run the tests yourself.
 
 > [!IMPORTANT]
 > **This is a research tool, not investment advice.** It is not a SEBI-registered advisor and it does not tell
@@ -73,8 +91,8 @@ Three promises it keeps:
    **Rising-Stocks-Setup.exe** (under "Assets").
 2. Double-click it and click **Install**. You don't need Python, git or admin rights. It needs Windows 10 or 11 (64-bit)
    and about 2 GB of free space.
-3. Open **Rising Stocks** from the desktop, then click **Update data** at the top right. The first time takes around 30 minutes (see
-   [step 5 below](#with-python-windows-mac-linux)).
+3. Open **Rising Stocks** from the desktop, then click **Update data** at the top right. The first time takes a little over
+   an hour, once (see [step 5 below](#with-python-windows-mac-linux)).
 
 **"Windows protected your PC"?** Windows shows this for new apps that haven't paid for a signing certificate. Click
 **More info → Run anyway**, but only if you downloaded the file from this GitHub page. The installer is
@@ -123,15 +141,19 @@ On Mac or Linux, or if you prefer the terminal, run `streamlit run app.py` inste
 
 **Step 5.** Click **Update data** (top right). The first time, the app builds its own database from public
 sources: about 1.5 years of daily prices for every NSE stock and the results of every company that trades enough
-(about 1,500). **This takes around 30 minutes, once.** You can keep using your computer, close the page, or even
-quit: next time it continues from where it stopped. After that, each daily update takes a minute or two.
+(about 1,500). **This takes a little over an hour, once.** Most of that is polite waiting: it reads one company page at a
+time. Keep the computer awake and use it as usual. If you quit, the next update continues from where it stopped. After
+that, a daily update takes a few minutes, and Rising starts it by itself when you open it.
 
-**Optional, for the full 3-year tests** (about 30–40 minutes, once):
+**Optional, for the full 3-year tests** (a little over an hour, once):
 
 ```bash
 python data_sync.py backfill 1650
 python data_sync.py older-results
 ```
+
+(Used the Windows installer? Open PowerShell in `%LocalAppData%\Programs\Rising Stocks\app` and write `..\python\python.exe`
+instead of `python`.)
 
 The first line fetches older prices. The second (about 45 minutes, and it continues if you stop it) fetches quarterly
 results that Screener no longer shows, straight from the companies' NSE filings. Growth compares a quarter with the
@@ -145,8 +167,10 @@ same quarter a year earlier, so without them the growth rules can only be tested
 
 If you like to follow along:
 
-1. **After 7 pm India time** (when NSE publishes the day's prices), click **Update data**. Or let Windows do it
-   for you every weekday evening: schedule `daily_update.bat` in Task Scheduler at 7 pm and tick "run task as soon
+1. **After 8 pm India time** (NSE publishes the day's prices around 7), just open Rising: it starts the update by itself
+   and you can keep using the app meanwhile. You can also click **Update data**, or switch the automatic start off in
+   **Settings**. An update downloads only what is new, so most take a few minutes; the busy weeks when companies publish
+   results take longer. Or let Windows do it for you every weekday evening: schedule `daily_update.bat` in Task Scheduler at 7 pm and tick "run task as soon
    as possible after a scheduled start is missed", so a laptop that was off or asleep catches up when it wakes.
 2. Open **My stocks**: your open positions, anything that hit the exit rule, red-flag news, what changed on the
    list, and results coming up.
@@ -237,6 +261,8 @@ Filters: label, industries to hide, a **Max price** box (handy for small account
 account) and **Hide lumpy**, which hides companies whose latest result jumped because of a one-off.
 
 #### Strong growers: the monthly pick's list
+
+![Strong growers: fast-growing companies in order of calm strength](docs/screenshots/strong.png)
 
 Leader, emerging and hot stocks that trade at least ₹2 crore a day, in order of **calm strength**: the past year's price
 rise, leaving out the latest month, divided by how much the price moves on a normal day. A steady climb beats the same
@@ -366,8 +392,8 @@ The tab has four views. It opens on the list:
 Be careful with these numbers: only companies still listed today are in the data (ones that went bust are missing,
 which flatters the "cheap" result), and 2017–2026 was a period that favoured cheap and smaller companies.
 
-**Setup (once):** the scores need each company's yearly results from Screener.in. Run this once (about an hour; if it
-stops, run it again and it continues). After that, every **Update data** keeps the scores current.
+There is nothing to set up: the scores come with **Update data**, for every company that trades enough to be on the list.
+To add the smallest, rarely traded companies too, run this once with the Python version (it continues if you stop it):
 
 ```bash
 python longterm.py fetch
@@ -458,12 +484,16 @@ The **rules sandbox** on this page has a slider for every limit. Move one, and b
 3-year test re-run straight away: which stocks join or leave, how each label would have done, and a warning when
 too few stocks are left to trust the result. Nothing is saved, so play freely.
 
+A new install starts with 1.5 years of prices, which is too few to test on. Until you load the older data
+([two commands](#with-python-windows-mac-linux)), this page shows the test published with the app, and the sliders change
+today's list only.
+
 ### Portfolio: your own trading record, measured
 
 ![Portfolio: positions and what your trades say (example data)](docs/screenshots/portfolio.png)
 
-Click **Portfolio** (top right). Add buys and sells by hand, or import your broker's **tradebook** (Zerodha
-xlsx/csv, or any csv with symbol, date, side, quantity and price). Importing the same file twice never creates
+Click **Portfolio** (top right). Add buys and sells by hand, or import your broker's file: Zerodha's
+**tradebook** (xlsx or csv), Groww's **order history**, or any csv with symbol, date, side, quantity and price. Importing the same file twice never creates
 duplicates. Your positions are worked out from this list of trades, so a stock you sold disappears from your
 positions by itself. Bonus shares and splits are applied automatically from NSE's records, so a 3:2 bonus does
 not show up as a fake 60% loss.
@@ -500,13 +530,22 @@ lessons, every word the app uses, and a button that opens a random stock to prac
 Your computer still does the work. The phone copies the result over your own Wi-Fi and keeps it, so the Android app works
 anywhere afterwards. Trades and settings stay on the computer.
 
-1. On the computer: **Settings** → switch on **let my phone copy the data over Wi-Fi**. If Windows asks, allow private
-   networks only.
-2. On the phone, on the same Wi-Fi, open the address it shows in the browser.
-3. **Android:** tap **sync**, then **Download the app**, and install it. Android warns about apps from outside the Play
-   Store, because this one comes from your own computer.
-   **iPhone:** use the page in the browser. It needs your computer to be on when you open it.
-4. In **sync**, type the address and the code, then **get the data**. Sync again whenever you want newer prices.
+1. On the computer: **Settings** → switch on **let my phone copy the data over Wi-Fi**. If it says Windows is blocking
+   the phone, click the button next to it and say yes to Windows.
+2. **Android:** install **rising.apk** from the [latest release](https://github.com/webtools-dotcom/growing-stocks/releases/latest),
+   or open the address shown in Settings in the phone's browser, tap **sync**, then **Download the app**. Android warns
+   about apps from outside the Play Store.
+   **iPhone:** open the address in the browser. Your computer has to be on each time you open it.
+3. In **sync**, type the code from Settings and tap **get the data**. The Android app finds your computer by itself; you can
+   leave the address empty. Sync again whenever you want newer prices.
+
+**"Couldn't reach the computer"?** Go through these in order:
+
+- Rising is open on the computer, and the phone link is switched on in Settings.
+- Both are on the **same Wi-Fi**. Mobile data on the phone, or a VPN on either one, can get in the way.
+- Settings doesn't say that Windows is blocking the phone. If it does, click the button there.
+- College, office and guest Wi-Fi often stop devices from talking to each other. Switch on the phone's **hotspot**,
+  connect the computer to it, and sync again. This uses almost no mobile data.
 
 ---
 
@@ -763,7 +802,20 @@ nothing new.
 Nothing is lost. Click **Update data** again and it continues from where it stopped.
 
 **The first update is slow.**
-It's downloading years of data one request at a time, to be polite to the websites. It's a one-time wait.
+It reads about 1,500 company pages one at a time, to be polite to the websites. It takes a little over an hour, once. If
+it stops because the computer slept, click **Update data** and it continues.
+
+**My phone can't reach the computer.**
+See the checklist under [On your phone](#on-your-phone).
+
+**Will it tell me what to buy?**
+No. It shows what a tested rule picked and why, with the risks. You decide, and you place your own orders.
+
+**Does it cover BSE or US stocks?**
+Only companies listed on NSE.
+
+**Something looks wrong, or I have an idea.**
+[Open an issue](https://github.com/webtools-dotcom/growing-stocks/issues). For a wrong number, add the stock's symbol.
 
 **A stock I know is missing from the board.**
 Type it under **Check a stock**. If it wasn't checked, the page shows which entry condition it failed (for example
@@ -854,6 +906,7 @@ flowchart TD
 | `test_rules.py` | Self-checks for the rules, the explainer, price adjustment, the freshness banner, update tracking and the long-history join |
 | `installer/` | The Windows installer: [Inno Setup](https://jrsoftware.org/isinfo.php) script and its tests, built by `.github/workflows/installer.yml` |
 | `teach.py` | The explanations: how to read each section, and the sentences built from a stock's own numbers. Both apps show these |
+| `backtest_evidence.json` | The published 3-year test of the labels: totals per season, shown until your own copy has enough history |
 | `phone.py` | What the phone shows, and the link that sends it over your Wi-Fi |
 | `android/` | The phone app: one page (`index.html`), a small Android wrapper, and `build.py`, which makes `rising.apk` |
 | `updater.py` | One-click app updates: finds a newer release, backs up, installs, checks it starts, or puts the old version back |
@@ -900,10 +953,11 @@ periods. The breakout grades come from a separate 20-year study of 109,730 break
 1. Set `VERSION` in `updater.py` to the new number and commit it.
 2. Run `python android/build.py` if you have Android Studio (same signing key every time, or phones refuse the update), and
    commit `android/rising.apk`. Then run `python test_rules.py` and `python test_updater.py`.
-3. Push, then create a **draft** GitHub release tagged `v` + that number, for example `v1.4.0`.
-4. Run `gh workflow run installer.yml` (or use the Actions page). It builds the Windows installer, installs and tests it on a clean
+3. Copy `data/backtest.json` over `backtest_evidence.json` if the test has a new season.
+4. Push, then create a **draft** GitHub release tagged `v` + that number, for example `v1.5.0`.
+5. Run `gh workflow run installer.yml` (or use the Actions page). It builds the Windows installer, installs and tests it on a clean
    computer, and adds it to the draft.
-5. Publish the draft.
+6. Publish the draft.
 
 The button shows up in everyone's app within about an hour of publishing. Drafts and pre-releases never show it.
 
